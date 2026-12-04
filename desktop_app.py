@@ -9,13 +9,14 @@ from desktop_data import (
     LABELS, SLOTS, WORKBOOK, absolute_path, batch_summary, equipment_media,
     find_batches, read_object,
 )
+from spine_assets import asset_libraries, default_asset, load_asset, runtime_files
 
 
 from PySide6.QtCore import QProcess, QSettings, QSize, QTimer, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QMovie, QPixmap
+from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-    QGridLayout, QLabel, QLineEdit, QListWidget, QMainWindow, QMenu,
+    QGridLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow, QMenu,
     QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
     QVBoxLayout, QWidget,
 )
@@ -34,6 +35,9 @@ def main():
 
         return run(Path(sys.argv[2]))
 
+    from spine_preview import register_spine_scheme
+
+    register_spine_scheme()
     app = QApplication(sys.argv)
     app.setApplicationName("NikkeAPS")
     if app.style().objectName() != "fusion":
@@ -88,7 +92,8 @@ class MainWindow(QMainWindow):
         self.current_batch = None
         self.records = {}
         self.portrait_settings = QSettings("NikkeAPS", "角色预览")
-        self.portrait_movie = None
+        self.spine_preview = None
+        self.current_spine = None
         self.setWindowTitle("NikkeAPS")
         self.resize(1060, 730)
         self.setMinimumSize(790, 570)
@@ -287,10 +292,12 @@ class MainWindow(QMainWindow):
         card_layout.setSpacing(11)
         self.avatar = label()
         self.avatar.setObjectName("avatar")
-        self.avatar.setFixedSize(PORTRAIT_SIZE)
         self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.avatar.setAccessibleName("角色立绘")
-        card_layout.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignTop)
+        self.portrait_stack = QStackedWidget()
+        self.portrait_stack.setFixedSize(PORTRAIT_SIZE)
+        self.portrait_stack.addWidget(self.avatar)
+        card_layout.addWidget(self.portrait_stack, alignment=Qt.AlignmentFlag.AlignTop)
         right = QVBoxLayout()
         card_layout.addLayout(right, 1)
         right.setSpacing(11)
@@ -310,14 +317,19 @@ class MainWindow(QMainWindow):
         profile_row.addLayout(profile_text, 1)
         self.portrait_menu_button = QPushButton("立绘")
         menu = QMenu(self.portrait_menu_button)
-        menu.addAction("选择 GIF 或图片…", self.pick_portrait)
+        menu.addAction("选择 Spine 素材目录…", self.pick_spine_asset)
+        self.select_spine_motion = menu.addAction("选择 Spine 动作…", self.pick_spine_motion)
+        self.select_spine_runtime = menu.addAction("选择本地 Spine 播放器…", self.pick_spine_runtime)
+        self.remove_spine_asset = menu.addAction("取消关联 Spine 素材", self.clear_spine_asset)
+        menu.addSeparator()
+        menu.addAction("选择静态封面…", self.pick_portrait)
         self.transparent_portrait = menu.addAction("透明灰底")
         self.transparent_portrait.setCheckable(True)
         self.transparent_portrait.setChecked(
             self.portrait_settings.value("transparentGray", True, type=bool)
         )
         self.transparent_portrait.triggered.connect(self.change_portrait_background)
-        self.clear_portrait_action = menu.addAction("移除立绘", self.clear_portrait)
+        self.clear_portrait_action = menu.addAction("移除静态封面", self.clear_portrait)
         self.portrait_menu_button.setMenu(menu)
         profile_row.addWidget(self.portrait_menu_button, alignment=Qt.AlignmentFlag.AlignTop)
         right.addWidget(profile)
@@ -369,7 +381,7 @@ class MainWindow(QMainWindow):
     def navigate(self, index):
         self.pages.setCurrentIndex(index)
         if index != 2:
-            self.stop_portrait_movie()
+            self.stop_spine_preview()
         if index in (0, 2):
             self.refresh_results()
 
@@ -453,19 +465,23 @@ class MainWindow(QMainWindow):
         previous = previous.text() if previous else None
         query = self.search.text().strip().casefold()
         names = [name for name in self.records if query in name.casefold()]
-        self.roles.clear()
-        self.roles.addItems(names)
-        if names:
-            self.roles.setCurrentRow(names.index(previous) if previous in names else 0)
-        else:
-            self.show_role("")
+        blocked = self.roles.blockSignals(True)
+        try:
+            self.roles.clear()
+            self.roles.addItems(names)
+            if names:
+                self.roles.setCurrentRow(names.index(previous) if previous in names else 0)
+        finally:
+            self.roles.blockSignals(blocked)
+        current = self.roles.currentItem()
+        self.show_role(current.text() if current else "")
 
     def show_role(self, name):
         record = self.records.get(name, {})
         if not isinstance(record, dict):
             record = {}
         self.role_title.setText(name or ("没有匹配的角色" if self.records else "暂无角色记录"))
-        self.avatar.setVisible(bool(name))
+        self.portrait_stack.setVisible(bool(name))
         self.portrait_menu_button.setVisible(bool(name))
         self.portrait_note.clear()
         self.portrait_note.hide()
@@ -481,7 +497,7 @@ class MainWindow(QMainWindow):
             thumbnail.setIcon(QIcon(picture) if not picture.isNull() else QIcon())
             thumbnail.setVisible(not picture.isNull())
         if not name:
-            self.stop_portrait_movie()
+            self.stop_spine_preview()
             self.role_summary.clear()
             return
 
@@ -524,14 +540,10 @@ class MainWindow(QMainWindow):
             target_size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
         ) if not picture.isNull() else picture
 
-    def stop_portrait_movie(self):
-        if self.portrait_movie is None:
-            return
-        self.avatar.clear()
-        self.portrait_movie.stop()
-        self.portrait_movie.setFileName("")
-        self.portrait_movie.deleteLater()
-        self.portrait_movie = None
+    def stop_spine_preview(self):
+        if self.spine_preview is not None:
+            self.spine_preview.stop_preview()
+        self.portrait_stack.setCurrentWidget(self.avatar)
 
     def set_portrait_frame(self, picture):
         if self.transparent_portrait.isChecked():
@@ -540,51 +552,111 @@ class MainWindow(QMainWindow):
             picture = transparent_gray_matte(picture)
         self.avatar.setPixmap(picture)
 
-    def update_portrait_frame(self):
-        if self.portrait_movie is not None:
-            self.set_portrait_frame(self.portrait_movie.currentPixmap())
-
     def change_portrait_background(self, transparent):
         self.portrait_settings.setValue("transparentGray", transparent)
-        if self.portrait_movie is not None:
-            self.update_portrait_frame()
-        elif self.roles.currentItem():
+        if self.roles.currentItem():
             self.show_portrait(self.roles.currentItem().text())
 
+    def set_portrait_note(self, text):
+        self.portrait_note.setText(text)
+        self.portrait_note.setVisible(bool(text))
+
     def show_portrait(self, name):
-        self.stop_portrait_movie()
-        path = self.portrait_settings.value(self.portrait_key(name), "", type=str)
-        self.clear_portrait_action.setEnabled(bool(path))
-        if path and Path(path).suffix.lower() == ".gif" and self.pages.currentIndex() == 2:
-            movie = QMovie(path, parent=self)
-            reader = QImageReader(path)
-            size = reader.size()
-            if movie.isValid() and size.isValid():
-                movie.setScaledSize(size.scaled(PORTRAIT_SIZE, Qt.AspectRatioMode.KeepAspectRatio))
-                self.portrait_movie = movie
-                movie.frameChanged.connect(self.update_portrait_frame)
-                # GIFs with a finite loop count should also stay animated in the preview.
-                movie.finished.connect(movie.start)
-                movie.start()
+        key = self.portrait_key(name)
+        linked = self.portrait_settings.value(f"Spine/角色/{key}", "", type=str)
+        folder = None if linked == "-" else (Path(linked) if linked else default_asset(self.root, name))
+        self.current_spine = None
+        self.remove_spine_asset.setEnabled(folder is not None)
+        self.set_portrait_note("")
+        if folder is not None:
+            try:
+                self.current_spine = load_asset(folder)
+            except (OSError, ValueError, TypeError) as error:
+                self.set_portrait_note(str(error))
+        asset = self.current_spine
+        self.select_spine_motion.setEnabled(bool(asset and asset.animations))
+        self.select_spine_runtime.setEnabled(asset is not None)
+        if asset and self.pages.currentIndex() == 2:
+            configured = self.portrait_settings.value(f"Spine/播放器/{asset.version}", "", type=str)
+            runtime = runtime_files(self.root, asset.version, configured)
+            if runtime:
+                if self.spine_preview is None:
+                    from spine_preview import SpinePreview
+
+                    self.spine_preview = SpinePreview(self.portrait_stack)
+                    self.portrait_stack.addWidget(self.spine_preview)
+                animation = self.portrait_settings.value(f"Spine/动作/{key}", "", type=str)
+                if animation not in asset.animations:
+                    animation = asset.idle
+                self.portrait_stack.setCurrentWidget(self.spine_preview)
+                self.spine_preview.display_asset(asset, runtime, animation)
                 return
-            movie.deleteLater()
-        picture = self.read_scaled_image(path, PORTRAIT_SIZE) if path else QPixmap()
+            self.set_portrait_note(f"请在「立绘」菜单选择本机的 Spine {asset.version} 播放器。")
+
+        self.stop_spine_preview()
+        path = self.portrait_settings.value(key, "", type=str)
+        self.clear_portrait_action.setEnabled(bool(path))
+        picture = self.read_scaled_image(path, PORTRAIT_SIZE) if path and Path(path).suffix.lower() != ".gif" else QPixmap()
         if picture.isNull():
             self.avatar.setText(name[:1])
         else:
             self.set_portrait_frame(picture)
 
+    def pick_spine_asset(self):
+        name = self.roles.currentItem().text()
+        libraries = asset_libraries(self.root)
+        start = self.current_spine.folder if self.current_spine else (libraries[0] if libraries else self.root)
+        folder = QFileDialog.getExistingDirectory(self, "选择包含 .skel 和 .atlas 的目录", str(start))
+        if not folder:
+            return
+        try:
+            load_asset(Path(folder))
+        except (OSError, ValueError, TypeError) as error:
+            self.set_portrait_note(str(error))
+            return
+        key = self.portrait_key(name)
+        self.portrait_settings.setValue(f"Spine/角色/{key}", folder)
+        self.portrait_settings.remove(f"Spine/动作/{key}")
+        self.show_portrait(name)
+
+    def pick_spine_runtime(self):
+        version = self.current_spine.version
+        folder = QFileDialog.getExistingDirectory(self, f"选择 Spine {version} 播放器目录")
+        if not folder:
+            return
+        if not all((Path(folder) / filename).is_file() for filename in ("spine-player.js", "spine-player.css")):
+            self.set_portrait_note("目录内需要有 spine-player.js 和 spine-player.css。")
+            return
+        self.portrait_settings.setValue(f"Spine/播放器/{version}", folder)
+        self.show_portrait(self.roles.currentItem().text())
+
+    def pick_spine_motion(self):
+        name = self.roles.currentItem().text()
+        asset = self.current_spine
+        if not asset or not asset.animations:
+            return
+        action, ok = QInputDialog.getItem(self, "Spine 动作", "循环播放", asset.animations, editable=False)
+        if ok:
+            self.portrait_settings.setValue(f"Spine/动作/{self.portrait_key(name)}", action)
+            self.show_portrait(name)
+
+    def clear_spine_asset(self):
+        name = self.roles.currentItem().text()
+        key = self.portrait_key(name)
+        self.portrait_settings.setValue(f"Spine/角色/{key}", "-")
+        self.portrait_settings.remove(f"Spine/动作/{key}")
+        self.show_portrait(name)
+
     def pick_portrait(self):
         name = self.roles.currentItem().text()
         path, _ = QFileDialog.getOpenFileName(
-            self, "选择角色立绘", "", "立绘 (*.gif *.png *.jpg *.jpeg *.webp)"
+            self, "选择静态封面", "", "图片 (*.png *.jpg *.jpeg *.webp)"
         )
         if not path:
             return
         picture = self.read_scaled_image(path, PORTRAIT_SIZE)
         if picture.isNull():
-            self.portrait_note.setText("无法读取这张图片，请选择其他文件。")
-            self.portrait_note.show()
+            self.set_portrait_note("无法读取这张图片，请选择其他文件。")
             return
         self.portrait_settings.setValue(self.portrait_key(name), path)
         self.show_role(name)
@@ -709,6 +781,7 @@ class MainWindow(QMainWindow):
             self.navigation.setCurrentRow(1)
             event.ignore()
         else:
+            self.stop_spine_preview()
             super().closeEvent(event)
 
 

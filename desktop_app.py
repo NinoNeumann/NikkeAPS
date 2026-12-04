@@ -10,13 +10,13 @@ from desktop_data import (
 )
 
 
-from PySide6.QtCore import QProcess, QTimer, Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QProcess, QSettings, QSize, QTimer, Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QImageReader, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QListWidget, QMainWindow,
-    QPlainTextEdit, QPushButton, QSizePolicy, QStackedWidget, QTableWidget,
-    QTableWidgetItem, QVBoxLayout, QWidget,
+    QGridLayout, QLabel, QLineEdit, QListWidget, QMainWindow, QMenu,
+    QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
+    QVBoxLayout, QWidget,
 )
 
 
@@ -82,6 +82,7 @@ class MainWindow(QMainWindow):
         self.run_kind = ""
         self.current_batch = None
         self.records = {}
+        self.portrait_settings = QSettings("NikkeAPS", "角色预览")
         self.setWindowTitle("NikkeAPS")
         self.resize(1060, 730)
         self.setMinimumSize(790, 570)
@@ -99,7 +100,8 @@ class MainWindow(QMainWindow):
         side.addSpacing(14)
         self.navigation = QListWidget(objectName="navigation")
         self.navigation.setAccessibleName("主导航")
-        self.navigation.addItems(["首页", "练度提取", "词条结果"])
+        self.navigation.addItems(["首页", "练度提取", "我的 NIKKE"])
+        self.navigation.setFixedHeight(140)
         side.addWidget(self.navigation)
         side.addStretch()
         shell.addWidget(sidebar)
@@ -139,11 +141,11 @@ class MainWindow(QMainWindow):
         extract.addWidget(label("从游戏大厅读取角色装备词条，导出到 Excel。"))
         extract.addWidget(button("进入练度提取", lambda: self.navigation.setCurrentRow(1),
                                  primary=True), alignment=Qt.AlignmentFlag.AlignLeft)
-        results = self.panel(page, "词条结果")
+        results = self.panel(page, "我的 NIKKE")
         self.home_status = label()
         results.addWidget(self.home_status)
         row = QHBoxLayout()
-        row.addWidget(button("查看词条", self.open_latest))
+        row.addWidget(button("浏览我的 NIKKE", self.open_latest))
         self.home_folder = button("打开结果目录", lambda: open_path(self.home_batch))
         row.addWidget(self.home_folder)
         row.addStretch()
@@ -196,7 +198,9 @@ class MainWindow(QMainWindow):
         self.start = button("开始提取", lambda: self.start_job(check=False), primary=True)
         self.run_folder = button("打开结果目录", lambda: open_path(self.run_batch))
         self.run_folder.setEnabled(False)
-        for item in (self.precheck, self.start, self.run_folder):
+        self.browse_run = button("浏览我的 NIKKE", self.open_run_results)
+        self.browse_run.setEnabled(False)
+        for item in (self.precheck, self.start, self.browse_run, self.run_folder):
             actions.addWidget(item)
         actions.addStretch()
         page.addLayout(actions)
@@ -233,7 +237,7 @@ class MainWindow(QMainWindow):
             self.output.setText(path)
 
     def build_results(self):
-        page = self.page("词条结果")
+        page = self.page("我的 NIKKE")
         toolbar = QHBoxLayout()
         self.batches = QComboBox()
         self.batches.setAccessibleName("历史批次")
@@ -254,35 +258,83 @@ class MainWindow(QMainWindow):
         body = QHBoxLayout()
         body.setSpacing(14)
         left = QVBoxLayout()
+        left.setSpacing(9)
         self.search = QLineEdit()
         self.search.setPlaceholderText("搜索角色")
         self.search.setAccessibleName("搜索角色")
         self.search.textChanged.connect(self.filter_roles)
-        self.roles = QListWidget()
+        self.roles = QListWidget(objectName="roster")
         self.roles.setAccessibleName("已采集角色")
-        self.roles.setMaximumWidth(228)
-        self.search.setMaximumWidth(228)
+        self.roles.setFixedWidth(164)
+        self.search.setFixedWidth(164)
         self.roles.currentTextChanged.connect(self.show_role)
         left.addWidget(self.search)
         left.addWidget(self.roles, 1)
         body.addLayout(left)
-        right = QVBoxLayout()
-        self.role_title = label("装备词条", "heading")
-        right.addWidget(self.role_title)
-        self.table = QTableWidget(0, 3)
-        self.table.setAccessibleName("装备词条")
-        self.table.setHorizontalHeaderLabels(["装备部位", "词条", "数值"])
-        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.setAlternatingRowColors(True)
-        self.table.verticalHeader().hide()
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        right.addWidget(self.table, 1)
-        body.addLayout(right, 1)
+        scroll = QScrollArea(objectName="resultScroll", widgetResizable=True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        details = QWidget(objectName="resultDetails")
+        scroll.setWidget(details)
+        right = QVBoxLayout(details)
+        right.setContentsMargins(0, 0, 6, 0)
+        right.setSpacing(11)
+        profile = QFrame(objectName="profile")
+        profile.setAccessibleName("角色预览卡")
+        profile_row = QHBoxLayout(profile)
+        profile_row.setContentsMargins(12, 12, 12, 12)
+        profile_row.setSpacing(12)
+        self.avatar = label()
+        self.avatar.setObjectName("avatar")
+        self.avatar.setFixedSize(68, 68)
+        self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        profile_row.addWidget(self.avatar)
+        profile_text = QVBoxLayout()
+        profile_text.setSpacing(3)
+        self.role_title = label("选择角色", "characterName")
+        self.role_summary = label("", "muted")
+        self.portrait_note = label("", "muted")
+        profile_text.addWidget(self.role_title)
+        profile_text.addWidget(self.role_summary)
+        profile_text.addWidget(self.portrait_note)
+        profile_row.addLayout(profile_text, 1)
+        self.portrait_menu_button = QPushButton("头像")
+        menu = QMenu(self.portrait_menu_button)
+        menu.addAction("选择本地图片…", self.pick_portrait)
+        self.clear_portrait_action = menu.addAction("恢复默认头像", self.clear_portrait)
+        self.portrait_menu_button.setMenu(menu)
+        profile_row.addWidget(self.portrait_menu_button, alignment=Qt.AlignmentFlag.AlignTop)
+        right.addWidget(profile)
+
+        self.gear_area = QWidget()
+        grid = QGridLayout(self.gear_area)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(10)
+        self.gear_fields = {}
+        for index, (slot, title) in enumerate(SLOTS.items()):
+            panel = QFrame(objectName="gear")
+            content = QVBoxLayout(panel)
+            content.setContentsMargins(12, 10, 12, 10)
+            content.setSpacing(6)
+            content.addWidget(label(title, "gearTitle"))
+            values = QGridLayout()
+            values.setContentsMargins(0, 0, 0, 0)
+            values.setColumnStretch(0, 1)
+            values.setHorizontalSpacing(8)
+            values.setVerticalSpacing(4)
+            content.addLayout(values)
+            content.addStretch()
+            self.gear_fields[slot] = values
+            grid.addWidget(panel, index // 2, index % 2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        right.addWidget(self.gear_area)
+        right.addStretch()
+        body.addWidget(scroll, 1)
         page.addLayout(body, 1)
         self.issues = QPlainTextEdit(readOnly=True)
         self.issues.setAccessibleName("未采集与待核对")
-        self.issues.setMaximumHeight(92)
+        self.issues.setFixedHeight(52)
         self.issues.hide()
         page.addWidget(self.issues)
 
@@ -295,6 +347,15 @@ class MainWindow(QMainWindow):
         self.navigation.setCurrentRow(2)
         if self.batches.count():
             self.batches.setCurrentIndex(0)
+
+    def open_run_results(self):
+        if not self.run_batch:
+            return
+        self.search.clear()
+        self.navigation.setCurrentRow(2)
+        index = self.batches.findData(str(self.run_batch.resolve()))
+        if index >= 0:
+            self.batches.setCurrentIndex(index)
 
     def refresh_results(self):
         try:
@@ -370,27 +431,84 @@ class MainWindow(QMainWindow):
             self.show_role("")
 
     def show_role(self, name):
-        self.role_title.setText(name or "装备词条")
-        self.table.setRowCount(0)
-        if not name:
-            return
-        record = self.records[name]
+        record = self.records.get(name, {})
         if not isinstance(record, dict):
+            record = {}
+        self.role_title.setText(name or ("没有匹配的角色" if self.records else "暂无角色记录"))
+        self.avatar.setVisible(bool(name))
+        self.portrait_menu_button.setVisible(bool(name))
+        self.portrait_note.clear()
+        self.portrait_note.hide()
+        self.gear_area.setVisible(bool(name))
+        if not name:
+            self.role_summary.clear()
             return
-        for slot, title in SLOTS.items():
+
+        slots = [record[slot] for slot in SLOTS if isinstance(record.get(slot), dict)]
+        self.role_summary.setText(f"已采集 {len(slots)}/{len(SLOTS)} 个部位 · {sum(map(len, slots))} 条词条")
+        self.show_portrait(name)
+        for slot, fields in self.gear_fields.items():
+            while fields.count():
+                widget = fields.takeAt(0).widget()
+                widget.hide()
+                widget.deleteLater()
             effects = record.get(slot)
             if not isinstance(effects, dict):
-                rows = [("无采集记录", "")]
+                fields.addWidget(label("无采集记录", "muted"), 0, 0, 1, 2)
             elif not effects:
-                rows = [("无已确认词条", "")]
+                fields.addWidget(label("无已确认词条", "muted"), 0, 0, 1, 2)
             else:
-                rows = [(LABELS.get(key, key), f"{value:.2f}%" if isinstance(value, (int, float))
-                         else str(value)) for key, value in effects.items()]
-            for index, (effect, value) in enumerate(rows):
-                row = self.table.rowCount()
-                self.table.insertRow(row)
-                for column, text in enumerate((title if index == 0 else "", effect, value)):
-                    self.table.setItem(row, column, QTableWidgetItem(text))
+                for index, (key, value) in enumerate(effects.items()):
+                    text = f"{value:.2f}%" if isinstance(value, (int, float)) else str(value)
+                    fields.addWidget(label(LABELS.get(key, key)), index, 0)
+                    amount = label(text, "gearValue")
+                    amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    fields.addWidget(amount, index, 1)
+
+    @staticmethod
+    def portrait_key(name):
+        return name.encode("utf-8").hex()
+
+    @staticmethod
+    def portrait_image(path):
+        reader = QImageReader(path)
+        reader.setAutoTransform(True)
+        if not reader.canRead():
+            return QPixmap()
+        size = reader.size()
+        if size.isValid():
+            reader.setScaledSize(size.scaled(QSize(68, 68), Qt.AspectRatioMode.KeepAspectRatio))
+        picture = QPixmap.fromImage(reader.read())
+        return picture.scaled(
+            QSize(68, 68), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+        ) if not picture.isNull() else picture
+
+    def show_portrait(self, name):
+        path = self.portrait_settings.value(self.portrait_key(name), "", type=str)
+        self.clear_portrait_action.setEnabled(bool(path))
+        picture = self.portrait_image(path) if path else QPixmap()
+        if picture.isNull():
+            self.avatar.setText(name[:1])
+        else:
+            self.avatar.setPixmap(picture)
+
+    def pick_portrait(self):
+        name = self.roles.currentItem().text()
+        path, _ = QFileDialog.getOpenFileName(self, "选择角色图片", "", "图片 (*.png *.jpg *.jpeg *.webp)")
+        if not path:
+            return
+        picture = self.portrait_image(path)
+        if picture.isNull():
+            self.portrait_note.setText("无法读取这张图片，请选择其他文件。")
+            self.portrait_note.show()
+            return
+        self.portrait_settings.setValue(self.portrait_key(name), path)
+        self.show_role(name)
+
+    def clear_portrait(self):
+        name = self.roles.currentItem().text()
+        self.portrait_settings.remove(self.portrait_key(name))
+        self.show_role(name)
 
     def start_job(self, check):
         if self.process is not None:
@@ -408,6 +526,7 @@ class MainWindow(QMainWindow):
 
         self.run_batch = None
         self.run_folder.setEnabled(False)
+        self.browse_run.setEnabled(False)
         self.log.clear()
         self.status.setText("正在预检…" if check else "正在提取 · 按 Esc 停止")
         self.start.setEnabled(False)
@@ -479,6 +598,7 @@ class MainWindow(QMainWindow):
         if report:
             self.run_batch = Path(report["结果目录"])
             self.run_folder.setEnabled(self.run_batch.is_dir())
+            self.browse_run.setEnabled(self.run_batch.is_dir())
             issues = report.get("待核对", [])
             stopped = any(str(item.get("error", "")).startswith("KeyboardInterrupt:") for item in issues)
             title = "提取已停止" if stopped else ("提取完成" if code == 0 else "提取结束，有待核对项")

@@ -4,16 +4,16 @@ from PySide6.QtGui import QColor, QPalette
 
 
 LIGHT = {
-    "Window": "#F0FDFA", "Base": "#FFFFFF", "AlternateBase": "#E8F1F4",
-    "WindowText": "#134E4A", "Text": "#134E4A", "Button": "#E8F1F4",
-    "ButtonText": "#134E4A", "Mid": "#69938E", "Highlight": "#0D9488",
-    "HighlightedText": "#000000", "PlaceholderText": "#475569",
+    "Window": "#F6F6F9", "Base": "#FFFFFF", "AlternateBase": "#EEEEF4",
+    "WindowText": "#232531", "Text": "#232531", "Button": "#F2F1F6",
+    "ButtonText": "#232531", "Mid": "#9A9BAA", "Highlight": "#5146AE",
+    "HighlightedText": "#FFFFFF", "PlaceholderText": "#626574",
 }
 DARK = {
-    "Window": "#0F172A", "Base": "#1B2336", "AlternateBase": "#212C41",
-    "WindowText": "#F8FAFC", "Text": "#F8FAFC", "Button": "#334155",
-    "ButtonText": "#F8FAFC", "Mid": "#64748B", "Highlight": "#5EEAD4",
-    "HighlightedText": "#0F172A", "PlaceholderText": "#B2BDD0",
+    "Window": "#17181E", "Base": "#202127", "AlternateBase": "#25262D",
+    "WindowText": "#F1F0F6", "Text": "#F1F0F6", "Button": "#2A2B34",
+    "ButtonText": "#F1F0F6", "Mid": "#707281", "Highlight": "#C0B4FF",
+    "HighlightedText": "#211743", "PlaceholderText": "#ADAFBE",
 }
 
 
@@ -28,16 +28,39 @@ def theme_palette(dark):
 
 
 def apply_theme(window, dark):
-    colors = DARK if dark else LIGHT
+    colors = dict(DARK if dark else LIGHT)
+    colors.update(
+        Divider="#353640" if dark else "#DFE0E9",
+        Selection="#332C4E" if dark else "#EAE7FA",
+        AccentText="#D4CBFF" if dark else "#463A9E",
+    )
     window.setPalette(theme_palette(dark))
     sheet = """
     QWidget { color: @WindowText; }
     QMainWindow { background: @Window; }
-    QFrame#sidebar { background: @Base; border-right: 1px solid @Mid; }
-    QFrame#panel { background: @Base; border: 1px solid @Mid; border-radius: 10px; }
+    QFrame#sidebar { background: @AlternateBase; border-right: 1px solid @Divider; }
+    QFrame#panel, QFrame#profile, QFrame#gear {
+        background: @Base; border: 1px solid @Divider; border-radius: 9px;
+    }
+    QFrame#gear { min-height: 108px; }
+    QScrollArea#resultScroll, QWidget#resultDetails { background: @Window; }
+    QScrollBar:vertical { background: @Window; width: 10px; margin: 0; }
+    QScrollBar::handle:vertical { background: @Mid; min-height: 28px; border-radius: 4px; }
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: @Window; }
+    QLabel#avatar {
+        background: @Selection; color: @AccentText; border-radius: 8px;
+        font-size: 24px; font-weight: 700;
+    }
     QLabel[role="title"] { font-size: 26px; font-weight: 700; }
     QLabel[role="heading"] { font-size: 17px; font-weight: 600; }
-    QPushButton, QLineEdit, QComboBox, QListWidget, QTableWidget, QPlainTextEdit {
+    QLabel[role="characterName"] { font-size: 22px; font-weight: 700; }
+    QLabel[role="muted"] { color: @PlaceholderText; }
+    QLabel[role="gearTitle"] {
+        font-size: 14px; font-weight: 600; padding-bottom: 5px; border-bottom: 1px solid @Divider;
+    }
+    QLabel[role="gearValue"] { font-weight: 600; color: @AccentText; }
+    QPushButton, QLineEdit, QComboBox, QListWidget, QPlainTextEdit {
         border: 1px solid @Mid;
         border-radius: 6px;
         background: @Base;
@@ -48,7 +71,7 @@ def apply_theme(window, dark):
     QPushButton:hover { background: @AlternateBase; border-color: @WindowText; }
     QPushButton:pressed { background: @Highlight; color: @HighlightedText; }
     QPushButton:focus, QLineEdit:focus, QComboBox:focus, QListWidget:focus,
-    QTableWidget:focus, QPlainTextEdit:focus { border-color: @WindowText; }
+    QPlainTextEdit:focus { border-color: @WindowText; }
     QPushButton[primary="true"]:enabled {
         background: @Highlight; color: @HighlightedText; border-color: @Highlight;
     }
@@ -57,14 +80,12 @@ def apply_theme(window, dark):
     }
     QPushButton[primary="true"]:pressed { background: @Base; color: @WindowText; }
     QPushButton:disabled, QLineEdit:disabled { background: @AlternateBase; color: @PlaceholderText; }
-    QListWidget#navigation { min-height: 130px; border-color: @Base; }
-    QListWidget#navigation:focus { border-color: @WindowText; }
+    QListWidget#navigation, QListWidget#roster { border-color: transparent; background: transparent; }
+    QListWidget#navigation:focus, QListWidget#roster:focus { border-color: @Mid; }
     QListWidget::item { padding: 7px 9px; border-radius: 4px; }
     QListWidget::item:!selected:hover { background: @AlternateBase; }
-    QListWidget::item:selected { background: @Highlight; color: @HighlightedText; }
+    QListWidget::item:selected { background: @Selection; color: @AccentText; }
     QLineEdit, QComboBox { min-height: 30px; padding: 0 8px; }
-    QTableWidget { alternate-background-color: @AlternateBase; gridline-color: @Mid; }
-    QHeaderView::section { background: @Button; color: @ButtonText; padding: 5px 8px; }
     """
     for token in sorted(colors, key=len, reverse=True):
         sheet = sheet.replace(f"@{token}", colors[token])

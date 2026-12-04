@@ -1,0 +1,9 @@
+rapidocr>=3.9,<4
+onnxruntime>=1.20,<2
+mss>=10,<11
+pyautogui>=0.9.54,<1
+pyperclip>=1.9,<2
+Pillow>=10,<13
+numpy>=1.26,<3
+openpyxl>=3.1,<4
+lxml>=5,<7

@@ -9,7 +9,10 @@ from desktop_data import (
     LABELS, SLOTS, WORKBOOK, absolute_path, batch_summary, equipment_media,
     find_batches, read_object,
 )
-from spine_assets import asset_libraries, default_asset, load_asset, runtime_files
+from spine_assets import (
+    BATTLE, POSE_NAMES, STANDING, asset_libraries, asset_pose, default_asset,
+    load_asset, runtime_files,
+)
 
 
 from PySide6.QtCore import QProcess, QSettings, QSize, QTimer, Qt, QUrl
@@ -94,6 +97,7 @@ class MainWindow(QMainWindow):
         self.portrait_settings = QSettings("NikkeAPS", "角色预览")
         self.spine_preview = None
         self.current_spine = None
+        self.portrait_role = ""
         self.setWindowTitle("NikkeAPS")
         self.resize(1060, 730)
         self.setMinimumSize(790, 570)
@@ -315,12 +319,19 @@ class MainWindow(QMainWindow):
         profile_text.addWidget(self.role_summary)
         profile_text.addWidget(self.portrait_note)
         profile_row.addLayout(profile_text, 1)
+        self.spine_pose = QComboBox()
+        self.spine_pose.setAccessibleName("立绘姿态")
+        for pose, title in POSE_NAMES.items():
+            self.spine_pose.addItem(title, pose)
+        self.spine_pose.currentIndexChanged.connect(self.refresh_portrait)
+        profile_row.addWidget(self.spine_pose, alignment=Qt.AlignmentFlag.AlignTop)
         self.portrait_menu_button = QPushButton("立绘")
         menu = QMenu(self.portrait_menu_button)
-        menu.addAction("选择 Spine 素材目录…", self.pick_spine_asset)
+        menu.addAction("关联站立 Spine…", lambda: self.pick_spine_asset(STANDING))
+        menu.addAction("关联战斗 Spine…", lambda: self.pick_spine_asset(BATTLE))
         self.select_spine_motion = menu.addAction("选择 Spine 动作…", self.pick_spine_motion)
         self.select_spine_runtime = menu.addAction("选择本地 Spine 播放器…", self.pick_spine_runtime)
-        self.remove_spine_asset = menu.addAction("取消关联 Spine 素材", self.clear_spine_asset)
+        self.remove_spine_asset = menu.addAction("取消当前姿态的关联", self.clear_spine_asset)
         menu.addSeparator()
         menu.addAction("选择静态封面…", self.pick_portrait)
         self.transparent_portrait = menu.addAction("透明灰底")
@@ -382,6 +393,8 @@ class MainWindow(QMainWindow):
         self.pages.setCurrentIndex(index)
         if index != 2:
             self.stop_spine_preview()
+        else:
+            self.set_spine_pose(STANDING)
         if index in (0, 2):
             self.refresh_results()
 
@@ -481,7 +494,11 @@ class MainWindow(QMainWindow):
         if not isinstance(record, dict):
             record = {}
         self.role_title.setText(name or ("没有匹配的角色" if self.records else "暂无角色记录"))
+        if name != self.portrait_role:
+            self.portrait_role = name
+            self.set_spine_pose(STANDING)
         self.portrait_stack.setVisible(bool(name))
+        self.spine_pose.setVisible(bool(name))
         self.portrait_menu_button.setVisible(bool(name))
         self.portrait_note.clear()
         self.portrait_note.hide()
@@ -561,10 +578,37 @@ class MainWindow(QMainWindow):
         self.portrait_note.setText(text)
         self.portrait_note.setVisible(bool(text))
 
+    def set_spine_pose(self, pose):
+        previous = self.spine_pose.blockSignals(True)
+        self.spine_pose.setCurrentIndex(self.spine_pose.findData(pose))
+        self.spine_pose.blockSignals(previous)
+
+    def refresh_portrait(self):
+        if self.roles.currentItem():
+            self.show_portrait(self.roles.currentItem().text())
+
+    def spine_folder(self, name, pose):
+        key = self.portrait_key(name)
+        linked = self.portrait_settings.value(f"Spine/角色/{pose}/{key}", "", type=str)
+        if linked:
+            return None if linked == "-" else Path(linked)
+        legacy = self.portrait_settings.value(f"Spine/角色/{key}", "", type=str)
+        if legacy == "-":
+            return None
+        if legacy:
+            folder = Path(legacy)
+            kind = asset_pose(folder)
+            if kind is None:
+                skeletons = list(folder.glob("*.skel"))
+                kind = asset_pose(skeletons[0]) if len(skeletons) == 1 else None
+            if (kind or BATTLE) == pose:
+                return folder
+        return default_asset(self.root, name, pose)
+
     def show_portrait(self, name):
         key = self.portrait_key(name)
-        linked = self.portrait_settings.value(f"Spine/角色/{key}", "", type=str)
-        folder = None if linked == "-" else (Path(linked) if linked else default_asset(self.root, name))
+        pose = self.spine_pose.currentData()
+        folder = self.spine_folder(name, pose)
         self.current_spine = None
         self.remove_spine_asset.setEnabled(folder is not None)
         self.set_portrait_note("")
@@ -573,6 +617,8 @@ class MainWindow(QMainWindow):
                 self.current_spine = load_asset(folder)
             except (OSError, ValueError, TypeError) as error:
                 self.set_portrait_note(str(error))
+        else:
+            self.set_portrait_note(f"还没有关联{POSE_NAMES[pose]} Spine。")
         asset = self.current_spine
         self.select_spine_motion.setEnabled(bool(asset and asset.animations))
         self.select_spine_runtime.setEnabled(asset is not None)
@@ -585,7 +631,7 @@ class MainWindow(QMainWindow):
 
                     self.spine_preview = SpinePreview(self.portrait_stack)
                     self.portrait_stack.addWidget(self.spine_preview)
-                animation = self.portrait_settings.value(f"Spine/动作/{key}", "", type=str)
+                animation = self.portrait_settings.value(f"Spine/动作/{pose}/{key}", "", type=str)
                 if animation not in asset.animations:
                     animation = asset.idle
                 self.portrait_stack.setCurrentWidget(self.spine_preview)
@@ -602,21 +648,25 @@ class MainWindow(QMainWindow):
         else:
             self.set_portrait_frame(picture)
 
-    def pick_spine_asset(self):
+    def pick_spine_asset(self, pose):
         name = self.roles.currentItem().text()
         libraries = asset_libraries(self.root)
-        start = self.current_spine.folder if self.current_spine else (libraries[0] if libraries else self.root)
-        folder = QFileDialog.getExistingDirectory(self, "选择包含 .skel 和 .atlas 的目录", str(start))
+        start = self.spine_folder(name, pose) or (libraries[0] if libraries else self.root)
+        folder = QFileDialog.getExistingDirectory(self, f"选择{POSE_NAMES[pose]} Spine 素材", str(start))
         if not folder:
             return
         try:
-            load_asset(Path(folder))
+            asset = load_asset(Path(folder))
+            inferred = asset_pose(asset.skeleton)
+            if inferred and inferred != pose:
+                raise ValueError(f"这是{POSE_NAMES[inferred]}素材，请在对应姿态下关联。")
         except (OSError, ValueError, TypeError) as error:
             self.set_portrait_note(str(error))
             return
         key = self.portrait_key(name)
-        self.portrait_settings.setValue(f"Spine/角色/{key}", folder)
-        self.portrait_settings.remove(f"Spine/动作/{key}")
+        self.portrait_settings.setValue(f"Spine/角色/{pose}/{key}", folder)
+        self.portrait_settings.remove(f"Spine/动作/{pose}/{key}")
+        self.set_spine_pose(pose)
         self.show_portrait(name)
 
     def pick_spine_runtime(self):
@@ -637,14 +687,16 @@ class MainWindow(QMainWindow):
             return
         action, ok = QInputDialog.getItem(self, "Spine 动作", "循环播放", asset.animations, editable=False)
         if ok:
-            self.portrait_settings.setValue(f"Spine/动作/{self.portrait_key(name)}", action)
+            pose = self.spine_pose.currentData()
+            self.portrait_settings.setValue(f"Spine/动作/{pose}/{self.portrait_key(name)}", action)
             self.show_portrait(name)
 
     def clear_spine_asset(self):
         name = self.roles.currentItem().text()
         key = self.portrait_key(name)
-        self.portrait_settings.setValue(f"Spine/角色/{key}", "-")
-        self.portrait_settings.remove(f"Spine/动作/{key}")
+        pose = self.spine_pose.currentData()
+        self.portrait_settings.setValue(f"Spine/角色/{pose}/{key}", "-")
+        self.portrait_settings.remove(f"Spine/动作/{pose}/{key}")
         self.show_portrait(name)
 
     def pick_portrait(self):

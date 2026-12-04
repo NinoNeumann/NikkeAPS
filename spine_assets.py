@@ -7,7 +7,11 @@ import re
 from desktop_data import read_object
 
 
-IDLE_ACTIONS = ("idle", "idle_loop", "cover_idle", "aim_idle")
+STANDING = "standing"
+BATTLE = "battle"
+POSE_NAMES = {STANDING: "站立", BATTLE: "战斗"}
+STANDING_TAGS = ("fb", "fullbody", "standing", "stand", "lobby")
+IDLE_ACTIONS = ("stand_idle", "standing_idle", "lobby_idle", "fb_idle", "idle", "idle_loop", "cover_idle", "aim_idle")
 ROLE_IDS = {"拉毗": "c010"}
 SUPPORTED_VERSIONS = {"4.0", "4.1"}
 
@@ -78,11 +82,32 @@ def asset_libraries(root):
                    for path in base.glob("*/06_Spine") if path.is_dir()), reverse=True)
 
 
-def default_asset(root, role):
+def asset_pose(folder):
+    """Use explicit names only; an animation called Idle can be a skill scene."""
+    name = folder.name.casefold().removesuffix(".skel").split("__", 1)[0]
+    parts = set(name.split("_"))
+    if parts.intersection(("aim", "cover", "battle", "combat", "skillcut")):
+        return BATTLE
+    if parts.intersection(STANDING_TAGS):
+        return STANDING
+    return None
+
+
+def default_asset(root, role, pose):
     role_id = ROLE_IDS.get(role)
     if not role_id:
         return None
     for library in asset_libraries(root):
+        if pose == STANDING:
+            # Only auto-bind the base costume and an explicit standing resource.
+            # The opaque suffix on export folders is a checksum.
+            labels = (f"{role_id}_{stem}" for tag in STANDING_TAGS
+                      for stem in (f"00_{tag}", f"{tag}_00", tag))
+            for label in labels:
+                matches = sorted(path for path in library.glob(f"*/{label}__*") if path.is_dir())
+                if len(matches) == 1:
+                    return matches[0]
+            continue
         for action in ("aim", "cover"):
             matches = sorted((library / "02_战斗动作").glob(f"{role_id}_{action}_00__*"))
             if len(matches) == 1:

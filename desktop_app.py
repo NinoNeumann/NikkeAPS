@@ -1,6 +1,8 @@
 """NikkeAPS Windows desktop entry point and Qt pages."""
 import json
+from dataclasses import replace
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 import sys
 from uuid import uuid4
@@ -9,17 +11,19 @@ from desktop_data import (
     LABELS, SLOTS, WORKBOOK, absolute_path, batch_summary, equipment_media,
     find_batches, read_object,
 )
+from equipment_icons import equipment_icons
 from spine_assets import (
     BATTLE, POSE_NAMES, STANDING, asset_libraries, asset_pose, default_asset,
     load_asset, runtime_files,
 )
+from spine_standing import Costume, StandingTake, standing_costumes, standing_libraries
 
 
-from PySide6.QtCore import QProcess, QSettings, QSize, QTimer, Qt, QUrl
+from PySide6.QtCore import QEvent, QProcess, QSettings, QSize, QTimer, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-    QGridLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow, QMenu,
+    QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+    QGridLayout, QInputDialog, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
     QVBoxLayout, QWidget,
 )
@@ -75,13 +79,24 @@ def open_path(path):
 
 
 def refresh_combo(combo, entries, preserve):
-    selection = combo.currentData() if preserve else None
-    combo.blockSignals(True)
+    replace_choices(combo, entries, combo.currentData() if preserve else None)
+
+
+def replace_choices(combo, entries, selection):
+    blocked = combo.blockSignals(True)
     combo.clear()
     for title, value in entries:
         combo.addItem(title, value)
     combo.setCurrentIndex(max(0, combo.findData(selection)))
-    combo.blockSignals(False)
+    combo.blockSignals(blocked)
+
+
+def compact_combo(name):
+    combo = QComboBox()
+    combo.setAccessibleName(name)
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(4)
+    return combo
 
 
 class MainWindow(QMainWindow):
@@ -98,6 +113,7 @@ class MainWindow(QMainWindow):
         self.spine_preview = None
         self.current_spine = None
         self.portrait_role = ""
+        self.standing_take = None
         self.setWindowTitle("NikkeAPS")
         self.resize(1060, 730)
         self.setMinimumSize(790, 570)
@@ -307,9 +323,11 @@ class MainWindow(QMainWindow):
         right.setSpacing(11)
         profile = QFrame(objectName="profile")
         profile.setAccessibleName("角色预览卡")
-        profile_row = QHBoxLayout(profile)
-        profile_row.setContentsMargins(12, 12, 12, 12)
+        profile_layout = QVBoxLayout(profile)
+        profile_layout.setContentsMargins(12, 12, 12, 12)
+        profile_row = QHBoxLayout()
         profile_row.setSpacing(12)
+        profile_layout.addLayout(profile_row)
         profile_text = QVBoxLayout()
         profile_text.setSpacing(3)
         self.role_title = label("选择角色", "characterName")
@@ -343,6 +361,23 @@ class MainWindow(QMainWindow):
         self.clear_portrait_action = menu.addAction("移除静态封面", self.clear_portrait)
         self.portrait_menu_button.setMenu(menu)
         profile_row.addWidget(self.portrait_menu_button, alignment=Qt.AlignmentFlag.AlignTop)
+        self.costume_controls = QWidget()
+        costume_row = QHBoxLayout(self.costume_controls)
+        costume_row.setContentsMargins(0, 0, 0, 0)
+        self.spine_costume = compact_combo("装扮")
+        self.spine_costume.currentIndexChanged.connect(self.change_standing_costume)
+        costume_row.addWidget(label("装扮"))
+        costume_row.addWidget(self.spine_costume, 1)
+        self.version_controls = QWidget()
+        version_row = QHBoxLayout(self.version_controls)
+        version_row.setContentsMargins(0, 0, 0, 0)
+        self.spine_version = compact_combo("版本")
+        self.spine_version.currentIndexChanged.connect(self.change_standing_version)
+        version_row.addWidget(label("版本"))
+        version_row.addWidget(self.spine_version, 1)
+        costume_row.addWidget(self.version_controls, 1)
+        self.costume_controls.hide()
+        profile_layout.addWidget(self.costume_controls)
         right.addWidget(profile)
 
         self.gear_area = QWidget()
@@ -351,6 +386,7 @@ class MainWindow(QMainWindow):
         grid.setSpacing(10)
         self.gear_fields = {}
         self.gear_thumbnails = {}
+        self.gear_icon_buttons = {}
         self.screenshots = {}
         for index, (slot, title) in enumerate(SLOTS.items()):
             panel = QFrame(objectName="gear")
@@ -359,7 +395,7 @@ class MainWindow(QMainWindow):
             content.setSpacing(6)
             header = QHBoxLayout()
             header.addWidget(label(title, "gearTitle"), 1, Qt.AlignmentFlag.AlignTop)
-            thumbnail = button("", lambda checked=False, slot=slot: open_path(self.screenshots.get(slot)))
+            thumbnail = button("", lambda checked=False, slot=slot: self.open_equipment_image(slot))
             thumbnail.setObjectName("gearThumbnail")
             thumbnail.setAccessibleName(f"查看{title}装备原图")
             thumbnail.setToolTip(f"打开{title}装备原图")
@@ -374,20 +410,34 @@ class MainWindow(QMainWindow):
             values.setVerticalSpacing(4)
             content.addLayout(values)
             content.addStretch()
+            choose_icon = button("图标…", lambda checked=False, slot=slot: self.choose_equipment_icon(slot))
+            choose_icon.setAccessibleName(f"选择{title}装备图标")
+            choose_icon.hide()
+            content.addWidget(choose_icon, alignment=Qt.AlignmentFlag.AlignRight)
             self.gear_fields[slot] = values
             self.gear_thumbnails[slot] = thumbnail
+            self.gear_icon_buttons[slot] = choose_icon
             grid.addWidget(panel, index // 2, index % 2)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         right.addWidget(self.gear_area)
         right.addStretch()
         body.addWidget(scroll, 1)
+        self.result_viewport = scroll.viewport()
+        self.result_viewport.installEventFilter(self)
         page.addLayout(body, 1)
         self.issues = QPlainTextEdit(readOnly=True)
         self.issues.setAccessibleName("未采集与待核对")
         self.issues.setFixedHeight(52)
         self.issues.hide()
         page.addWidget(self.issues)
+
+    def eventFilter(self, watched, event):
+        if watched is getattr(self, "result_viewport", None) and event.type() == QEvent.Type.Resize:
+            # Keep the selectors and equipment cards within the result viewport.
+            width = max(112, min(PORTRAIT_SIZE.width(), event.size().width() - 266))
+            self.portrait_stack.setFixedWidth(width)
+        return super().eventFilter(watched, event)
 
     def navigate(self, index):
         self.pages.setCurrentIndex(index)
@@ -503,17 +553,9 @@ class MainWindow(QMainWindow):
         self.portrait_note.clear()
         self.portrait_note.hide()
         self.gear_area.setVisible(bool(name))
-        media = equipment_media(self.current_batch, name) if record else {}
-        self.screenshots = {}
-        for slot, thumbnail in self.gear_thumbnails.items():
-            icon, panel = media.get(slot, (None, None))
-            picture = self.read_scaled_image(str(icon), EQUIPMENT_ICON_SIZE) if icon else QPixmap()
-            if picture.isNull() and panel:
-                picture = self.read_scaled_image(str(panel), SCREENSHOT_THUMBNAIL_SIZE)
-            self.screenshots[slot] = panel or icon
-            thumbnail.setIcon(QIcon(picture) if not picture.isNull() else QIcon())
-            thumbnail.setVisible(not picture.isNull())
+        self.show_equipment_media(name, record)
         if not name:
+            self.costume_controls.hide()
             self.stop_spine_preview()
             self.role_summary.clear()
             return
@@ -538,6 +580,99 @@ class MainWindow(QMainWindow):
                     amount = label(text, "gearValue")
                     amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                     fields.addWidget(amount, index, 1)
+
+    def equipment_icon_key(self, name, slot):
+        batch = sha256(str(self.current_batch).encode("utf-8")).hexdigest()
+        return f"装备图标/{batch}/{self.portrait_key(name)}/{slot}"
+
+    @staticmethod
+    def equipment_pixmap(icon):
+        picture = QPixmap()
+        picture.loadFromData(icon.png, "PNG")
+        return picture
+
+    def show_equipment_media(self, name, record):
+        media = equipment_media(self.current_batch, name) if record else {}
+        catalog = equipment_icons(self.root) if record else {}
+        self.screenshots = {}
+        for slot, thumbnail in self.gear_thumbnails.items():
+            icon, panel = media.get(slot, (None, None))
+            self.screenshots[slot] = panel or icon
+            choices = catalog.get(slot, ()) if isinstance(record.get(slot), dict) else ()
+            self.gear_icon_buttons[slot].setVisible(bool(choices))
+            selected = self.portrait_settings.value(self.equipment_icon_key(name, slot), "", type=str) if choices else ""
+            chosen = next((item for item in choices if item.name == selected), None)
+            picture = self.equipment_pixmap(chosen) if chosen else QPixmap()
+            if not picture.isNull():
+                picture = picture.scaled(EQUIPMENT_ICON_SIZE, Qt.AspectRatioMode.KeepAspectRatio,
+                                         Qt.TransformationMode.SmoothTransformation)
+            if picture.isNull() and icon:
+                picture = self.read_scaled_image(str(icon), EQUIPMENT_ICON_SIZE)
+            if picture.isNull() and panel:
+                picture = self.read_scaled_image(str(panel), SCREENSHOT_THUMBNAIL_SIZE)
+            thumbnail.setIcon(QIcon(picture) if not picture.isNull() else QIcon())
+            thumbnail.setVisible(not picture.isNull())
+            has_screenshot = self.screenshots[slot] is not None
+            action = f"打开{SLOTS[slot]}装备原图" if has_screenshot else f"选择{SLOTS[slot]}装备图标"
+            thumbnail.setAccessibleName(action)
+            thumbnail.setToolTip(f"{chosen.title} · {action}" if chosen else action)
+
+    def open_equipment_image(self, slot):
+        if self.screenshots.get(slot):
+            open_path(self.screenshots[slot])
+        else:
+            self.choose_equipment_icon(slot)
+
+    def choose_equipment_icon(self, slot):
+        name = self.roles.currentItem().text()
+        icons = equipment_icons(self.root).get(slot, ())
+        if not icons:
+            return
+        key = self.equipment_icon_key(name, slot)
+        selected = self.portrait_settings.value(key, "", type=str)
+        dialog = QDialog(self)
+        dialog.setObjectName("equipmentIconPicker")
+        dialog.setWindowTitle(f"{name} · {SLOTS[slot]}装备图标")
+        dialog.resize(615, 390)
+        layout = QVBoxLayout(dialog)
+        choices = QListWidget()
+        choices.setObjectName("equipmentIconChoices")
+        choices.setAccessibleName("装备图标")
+        choices.setViewMode(QListView.ViewMode.IconMode)
+        choices.setResizeMode(QListView.ResizeMode.Adjust)
+        choices.setMovement(QListView.Movement.Static)
+        choices.setIconSize(QSize(64, 64))
+        choices.setGridSize(QSize(94, 98))
+        for icon in icons:
+            picture = self.equipment_pixmap(icon)
+            if picture.isNull():
+                continue
+            item = QListWidgetItem(QIcon(picture), icon.title)
+            item.setData(Qt.ItemDataRole.UserRole, icon.name)
+            choices.addItem(item)
+            if icon.name == selected:
+                choices.setCurrentItem(item)
+        choices.itemDoubleClicked.connect(dialog.accept)
+        layout.addWidget(choices)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        apply = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        apply.setText("使用此图标")
+        apply.setProperty("primary", True)
+        apply.setEnabled(choices.currentItem() is not None)
+        choices.currentItemChanged.connect(lambda item, _: apply.setEnabled(item is not None))
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+        restore = buttons.addButton("恢复截图", QDialogButtonBox.ButtonRole.ResetRole)
+        restore.setEnabled(bool(selected))
+        restore.clicked.connect(lambda: dialog.done(2))
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        result = dialog.exec()
+        if result == 2:
+            self.portrait_settings.remove(key)
+        elif result == QDialog.DialogCode.Accepted and choices.currentItem():
+            self.portrait_settings.setValue(key, choices.currentItem().data(Qt.ItemDataRole.UserRole))
+        self.show_equipment_media(name, self.records[name])
 
     @staticmethod
     def portrait_key(name):
@@ -587,14 +722,14 @@ class MainWindow(QMainWindow):
         if self.roles.currentItem():
             self.show_portrait(self.roles.currentItem().text())
 
-    def spine_folder(self, name, pose):
+    def linked_spine(self, name, pose):
         key = self.portrait_key(name)
         linked = self.portrait_settings.value(f"Spine/角色/{pose}/{key}", "", type=str)
         if linked:
-            return None if linked == "-" else Path(linked)
+            return linked
         legacy = self.portrait_settings.value(f"Spine/角色/{key}", "", type=str)
         if legacy == "-":
-            return None
+            return "-"
         if legacy:
             folder = Path(legacy)
             kind = asset_pose(folder)
@@ -602,19 +737,81 @@ class MainWindow(QMainWindow):
                 skeletons = list(folder.glob("*.skel"))
                 kind = asset_pose(skeletons[0]) if len(skeletons) == 1 else None
             if (kind or BATTLE) == pose:
-                return folder
+                return legacy
+        return ""
+
+    def spine_folder(self, name, pose):
+        linked = self.linked_spine(name, pose)
+        if linked:
+            return None if linked == "-" else Path(linked)
         return default_asset(self.root, name, pose)
+
+    def standing_options(self, name, linked):
+        costumes = standing_costumes(self.root, name)
+        if not costumes or linked in ("", "-"):
+            return costumes, "00"
+        manual = Path(linked).resolve()
+        for costume in costumes:
+            for take in costume.takes:
+                if take.folder == manual:
+                    return costumes, costume.code
+        return costumes + (Costume("manual", "手动关联", (StandingTake(manual),)),), "manual"
+
+    def choose_standing_take(self, name, linked):
+        costumes, default_costume = self.standing_options(name, linked)
+        self.costume_controls.setVisible(bool(costumes))
+        if not costumes:
+            return None
+        prefix = f"Spine/装扮/{self.portrait_key(name)}"
+        code = self.portrait_settings.value(prefix, default_costume, type=str)
+        if not any(costume.code == code for costume in costumes):
+            code = default_costume
+        replace_choices(self.spine_costume, ((c.title, c.code) for c in costumes), code)
+        costume = costumes[self.spine_costume.currentIndex()]
+        self.spine_costume.setToolTip(costume.title)
+        default_take = next((take.folder.name for take in costume.takes if str(take.folder) == linked), "")
+        version = self.portrait_settings.value(f"{prefix}/{costume.code}", default_take, type=str)
+        titles = ["默认版本", "其他版本"] if len(costume.takes) <= 2 else [
+            "默认版本", *(f"其他版本 {i}" for i in range(1, len(costume.takes)))
+        ]
+        replace_choices(self.spine_version, ((title, take.folder.name) for title, take in zip(titles, costume.takes)), version)
+        self.version_controls.setVisible(len(costume.takes) > 1)
+        return costume.takes[self.spine_version.currentIndex()]
+
+    def change_standing_costume(self):
+        key = self.portrait_key(self.portrait_role)
+        self.portrait_settings.setValue(f"Spine/装扮/{key}", self.spine_costume.currentData())
+        self.refresh_portrait()
+
+    def change_standing_version(self):
+        key = self.portrait_key(self.portrait_role)
+        costume = self.spine_costume.currentData()
+        self.portrait_settings.setValue(f"Spine/装扮/{key}/{costume}", self.spine_version.currentData())
+        self.refresh_portrait()
+
+    def spine_action_key(self, name, pose):
+        key = f"Spine/动作/{pose}/{self.portrait_key(name)}"
+        return f"{key}/{self.standing_take.folder.name}" if self.standing_take else key
 
     def show_portrait(self, name):
         key = self.portrait_key(name)
         pose = self.spine_pose.currentData()
-        folder = self.spine_folder(name, pose)
+        linked = self.linked_spine(name, pose)
+        self.standing_take = None
+        if pose == STANDING:
+            self.standing_take = self.choose_standing_take(name, linked)
+        else:
+            self.costume_controls.hide()
+        folder = self.standing_take.folder if self.standing_take else self.spine_folder(name, pose)
         self.current_spine = None
-        self.remove_spine_asset.setEnabled(folder is not None)
+        self.remove_spine_asset.setText("取消手动站立关联" if pose == STANDING else "取消当前姿态的关联")
+        self.remove_spine_asset.setEnabled(bool(linked and linked != "-") if pose == STANDING else folder is not None)
         self.set_portrait_note("")
         if folder is not None:
             try:
                 self.current_spine = load_asset(folder)
+                if self.standing_take and self.standing_take.animations:
+                    self.current_spine = replace(self.current_spine, animations=self.standing_take.animations)
             except (OSError, ValueError, TypeError) as error:
                 self.set_portrait_note(str(error))
         else:
@@ -631,7 +828,7 @@ class MainWindow(QMainWindow):
 
                     self.spine_preview = SpinePreview(self.portrait_stack)
                     self.portrait_stack.addWidget(self.spine_preview)
-                animation = self.portrait_settings.value(f"Spine/动作/{pose}/{key}", "", type=str)
+                animation = self.portrait_settings.value(self.spine_action_key(name, pose), "", type=str)
                 if animation not in asset.animations:
                     animation = asset.idle
                 self.portrait_stack.setCurrentWidget(self.spine_preview)
@@ -650,8 +847,9 @@ class MainWindow(QMainWindow):
 
     def pick_spine_asset(self, pose):
         name = self.roles.currentItem().text()
-        libraries = asset_libraries(self.root)
-        start = self.spine_folder(name, pose) or (libraries[0] if libraries else self.root)
+        libraries = standing_libraries(self.root) + asset_libraries(self.root) if pose == STANDING else asset_libraries(self.root)
+        start = self.standing_take.folder if pose == STANDING and self.standing_take else self.spine_folder(name, pose)
+        start = start or (libraries[0] if libraries else self.root)
         folder = QFileDialog.getExistingDirectory(self, f"选择{POSE_NAMES[pose]} Spine 素材", str(start))
         if not folder:
             return
@@ -666,6 +864,11 @@ class MainWindow(QMainWindow):
         key = self.portrait_key(name)
         self.portrait_settings.setValue(f"Spine/角色/{pose}/{key}", folder)
         self.portrait_settings.remove(f"Spine/动作/{pose}/{key}")
+        if pose == STANDING:
+            costumes, code = self.standing_options(name, folder)
+            if costumes:
+                self.portrait_settings.setValue(f"Spine/装扮/{key}", code)
+                self.portrait_settings.setValue(f"Spine/装扮/{key}/{code}", Path(folder).name)
         self.set_spine_pose(pose)
         self.show_portrait(name)
 
@@ -688,7 +891,7 @@ class MainWindow(QMainWindow):
         action, ok = QInputDialog.getItem(self, "Spine 动作", "循环播放", asset.animations, editable=False)
         if ok:
             pose = self.spine_pose.currentData()
-            self.portrait_settings.setValue(f"Spine/动作/{pose}/{self.portrait_key(name)}", action)
+            self.portrait_settings.setValue(self.spine_action_key(name, pose), action)
             self.show_portrait(name)
 
     def clear_spine_asset(self):

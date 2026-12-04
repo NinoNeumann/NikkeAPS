@@ -37,7 +37,7 @@ def apply_theme(window, dark):
     window.setPalette(theme_palette(dark))
     sheet = """
     QWidget { color: @WindowText; }
-    QMainWindow { background: @Window; }
+    QMainWindow, QDialog#equipmentIconPicker { background: @Window; }
     QFrame#sidebar { background: @AlternateBase; border-right: 1px solid @Divider; }
     QFrame#panel, QFrame#profile, QFrame#gear {
         background: @Base; border: 1px solid @Divider; border-radius: 9px;
@@ -89,6 +89,7 @@ def apply_theme(window, dark):
     QListWidget::item { padding: 7px 9px; border-radius: 4px; }
     QListWidget::item:!selected:hover { background: @AlternateBase; }
     QListWidget::item:selected { background: @Selection; color: @AccentText; }
+    QListWidget#equipmentIconChoices::item { padding: 3px; }
     QLineEdit, QComboBox { min-height: 30px; padding: 0 8px; }
     """
     for token in sorted(colors, key=len, reverse=True):

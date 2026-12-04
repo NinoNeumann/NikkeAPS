@@ -15,6 +15,9 @@ try {
 
     $bundle = Join-Path $dist 'NikkeAPS'
     Copy-Item -LiteralPath '练度模板.xlsx', '启动设置示例.json', 'README.md' -Destination $bundle
+    $equipment = Get-ChildItem -Path 'outputs/game_assets/*/07_装备图标/装备图标_72张.zip' -File |
+        Sort-Object FullName -Descending | Select-Object -First 1
+    if ($equipment) { Copy-Item -LiteralPath $equipment.FullName -Destination $bundle }
     $zip = Join-Path $dist 'NikkeAPS-Windows-x64.zip'
     Compress-Archive -Path $bundle -DestinationPath $zip -Force
     Get-FileHash -LiteralPath $zip -Algorithm SHA256

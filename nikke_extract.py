@@ -26,6 +26,12 @@ DEFAULT_BOOK = os.environ.get('NIKKE_WORKBOOK', str(Path(__file__).resolve().par
 NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 
 
+def equipment_icon_crop(detail_frame, slot_index):
+    """Crop a game equipment tile from the calibrated character detail frame."""
+    x, y = SLOT_POINTS[slot_index]
+    return detail_frame.crop((x - 46, y - 43, x + 46, y + 43))
+
+
 def norm(s):
     return re.sub(r'[^\u4e00-\u9fffA-Za-z]', '', str(s))
 

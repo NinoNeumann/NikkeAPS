@@ -6,7 +6,7 @@ import sys
 from uuid import uuid4
 
 from desktop_data import (
-    LABELS, SLOTS, WORKBOOK, absolute_path, batch_summary, equipment_screenshots,
+    LABELS, SLOTS, WORKBOOK, absolute_path, batch_summary, equipment_media,
     find_batches, read_object,
 )
 
@@ -23,8 +23,9 @@ from PySide6.QtWidgets import (
 
 from desktop_theme import follow_system
 
-PORTRAIT_SIZE = QSize(176, 300)
+PORTRAIT_SIZE = QSize(208, 352)
 SCREENSHOT_THUMBNAIL_SIZE = QSize(54, 68)
+EQUIPMENT_ICON_SIZE = QSize(60, 60)
 
 
 def main():
@@ -310,6 +311,12 @@ class MainWindow(QMainWindow):
         self.portrait_menu_button = QPushButton("立绘")
         menu = QMenu(self.portrait_menu_button)
         menu.addAction("选择 GIF 或图片…", self.pick_portrait)
+        self.transparent_portrait = menu.addAction("透明灰底")
+        self.transparent_portrait.setCheckable(True)
+        self.transparent_portrait.setChecked(
+            self.portrait_settings.value("transparentGray", True, type=bool)
+        )
+        self.transparent_portrait.triggered.connect(self.change_portrait_background)
         self.clear_portrait_action = menu.addAction("移除立绘", self.clear_portrait)
         self.portrait_menu_button.setMenu(menu)
         profile_row.addWidget(self.portrait_menu_button, alignment=Qt.AlignmentFlag.AlignTop)
@@ -463,10 +470,14 @@ class MainWindow(QMainWindow):
         self.portrait_note.clear()
         self.portrait_note.hide()
         self.gear_area.setVisible(bool(name))
-        self.screenshots = equipment_screenshots(self.current_batch, name) if record else {}
+        media = equipment_media(self.current_batch, name) if record else {}
+        self.screenshots = {}
         for slot, thumbnail in self.gear_thumbnails.items():
-            path = self.screenshots.get(slot)
-            picture = self.read_scaled_image(str(path), SCREENSHOT_THUMBNAIL_SIZE) if path else QPixmap()
+            icon, panel = media.get(slot, (None, None))
+            picture = self.read_scaled_image(str(icon), EQUIPMENT_ICON_SIZE) if icon else QPixmap()
+            if picture.isNull() and panel:
+                picture = self.read_scaled_image(str(panel), SCREENSHOT_THUMBNAIL_SIZE)
+            self.screenshots[slot] = panel or icon
             thumbnail.setIcon(QIcon(picture) if not picture.isNull() else QIcon())
             thumbnail.setVisible(not picture.isNull())
         if not name:
@@ -518,8 +529,27 @@ class MainWindow(QMainWindow):
             return
         self.avatar.clear()
         self.portrait_movie.stop()
+        self.portrait_movie.setFileName("")
         self.portrait_movie.deleteLater()
         self.portrait_movie = None
+
+    def set_portrait_frame(self, picture):
+        if self.transparent_portrait.isChecked():
+            from portrait_preview import transparent_gray_matte
+
+            picture = transparent_gray_matte(picture)
+        self.avatar.setPixmap(picture)
+
+    def update_portrait_frame(self):
+        if self.portrait_movie is not None:
+            self.set_portrait_frame(self.portrait_movie.currentPixmap())
+
+    def change_portrait_background(self, transparent):
+        self.portrait_settings.setValue("transparentGray", transparent)
+        if self.portrait_movie is not None:
+            self.update_portrait_frame()
+        elif self.roles.currentItem():
+            self.show_portrait(self.roles.currentItem().text())
 
     def show_portrait(self, name):
         self.stop_portrait_movie()
@@ -532,7 +562,7 @@ class MainWindow(QMainWindow):
             if movie.isValid() and size.isValid():
                 movie.setScaledSize(size.scaled(PORTRAIT_SIZE, Qt.AspectRatioMode.KeepAspectRatio))
                 self.portrait_movie = movie
-                self.avatar.setMovie(movie)
+                movie.frameChanged.connect(self.update_portrait_frame)
                 # GIFs with a finite loop count should also stay animated in the preview.
                 movie.finished.connect(movie.start)
                 movie.start()
@@ -542,7 +572,7 @@ class MainWindow(QMainWindow):
         if picture.isNull():
             self.avatar.setText(name[:1])
         else:
-            self.avatar.setPixmap(picture)
+            self.set_portrait_frame(picture)
 
     def pick_portrait(self):
         name = self.roles.currentItem().text()

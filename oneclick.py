@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from identity_cache import POWER_BOX,IdentityMismatch
-from nikke_extract import (Desktop,template,search_queries,norm,parse_rows,
+from nikke_extract import (Desktop,template,search_queries,norm,parse_rows,equipment_icon_crop,
                            atomic_json,export_book,DEFAULT_BOOK,SLOTS,SLOT_POINTS)
 LAST_REPORT=None
 
@@ -378,9 +378,13 @@ class FastDesktop(Desktop):
                 'navigation_mode':navigation}
         # End timestamp precedes only evidence saving, exporting and return UI.
         atomic_json(folder/'耗时.json',timing)
-        for slot,image,meta in zip(SLOTS,frames,metas):
+        for index, (slot, image, meta) in enumerate(zip(SLOTS, frames, metas)):
             image.crop((704,48,1092,743)).save(folder/f'{slot}.png')
             atomic_json(folder/f'{slot}.json',meta)
+            if meta.get('kind') != 'unequipped':
+                # The detail frame is in the same calibrated coordinate space as
+                # the slot clicks. Crop the tile before any popup obscures it.
+                equipment_icon_crop(ready,index).save(folder/f'{slot}-icon.png')
         ready.save(folder/'角色.png')
         reference=np.asarray(ready)
         self.detail_white_reference=[float(np.median(reference[y:y+6,x:x+6]))

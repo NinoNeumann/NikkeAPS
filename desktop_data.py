@@ -40,8 +40,8 @@ def find_batches(roots):
     return sorted(batches, key=lambda path: (path.name, str(path)), reverse=True)
 
 
-def equipment_screenshots(batch, role):
-    """Find confirmed equipment screenshots in this role's saved batch."""
+def equipment_media(batch, role):
+    """Find each slot's icon and evidence from one unambiguous role directory."""
     if batch is None or not role:
         return {}
     folders = []
@@ -50,12 +50,18 @@ def equipment_screenshots(batch, role):
             prefix, separator, name = path.name.partition("-")
             if separator and prefix.isascii() and prefix.isdigit() and name == role and path.is_dir():
                 folders.append(path)
-        screenshots = {}
+        media = {}
         for slot in SLOTS:
-            matches = [folder / f"{slot}.png" for folder in folders if (folder / f"{slot}.png").is_file()]
+            matches = []
+            for folder in folders:
+                icon, panel = folder / f"{slot}-icon.png", folder / f"{slot}.png"
+                icon = icon if icon.is_file() else None
+                panel = panel if panel.is_file() else None
+                if icon or panel:
+                    matches.append((icon, panel))
             if len(matches) == 1:
-                screenshots[slot] = matches[0]
-        return screenshots
+                media[slot] = matches[0]
+        return media
     except OSError:
         return {}
 

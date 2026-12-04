@@ -49,7 +49,7 @@ def apply_theme(window, dark):
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
     QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: @Window; }
     QLabel#avatar {
-        background: @Selection; color: @AccentText; border-radius: 8px;
+        background: transparent; color: @AccentText;
         font-size: 24px; font-weight: 700;
     }
     QLabel[role="title"] { font-size: 26px; font-weight: 700; }

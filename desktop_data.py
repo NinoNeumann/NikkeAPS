@@ -40,6 +40,26 @@ def find_batches(roots):
     return sorted(batches, key=lambda path: (path.name, str(path)), reverse=True)
 
 
+def equipment_screenshots(batch, role):
+    """Find confirmed equipment screenshots in this role's saved batch."""
+    if batch is None or not role:
+        return {}
+    folders = []
+    try:
+        for path in batch.iterdir():
+            prefix, separator, name = path.name.partition("-")
+            if separator and prefix.isascii() and prefix.isdigit() and name == role and path.is_dir():
+                folders.append(path)
+        screenshots = {}
+        for slot in SLOTS:
+            matches = [folder / f"{slot}.png" for folder in folders if (folder / f"{slot}.png").is_file()]
+            if len(matches) == 1:
+                screenshots[slot] = matches[0]
+        return screenshots
+    except OSError:
+        return {}
+
+
 def batch_summary(report, records):
     collected = len(report.get("已采集", records))
     if not report:

@@ -69,6 +69,10 @@ def apply_theme(window, dark):
     }
     QPushButton { padding: 6px 14px; min-height: 22px; background: @Button; }
     QPushButton:hover { background: @AlternateBase; border-color: @WindowText; }
+    QPushButton#gearThumbnail {
+        padding: 2px; min-height: 0; background: @AlternateBase; border: 1px solid @Divider;
+    }
+    QPushButton#gearThumbnail:hover, QPushButton#gearThumbnail:focus { border-color: @Highlight; }
     QPushButton:pressed { background: @Highlight; color: @HighlightedText; }
     QPushButton:focus, QLineEdit:focus, QComboBox:focus, QListWidget:focus,
     QPlainTextEdit:focus { border-color: @WindowText; }

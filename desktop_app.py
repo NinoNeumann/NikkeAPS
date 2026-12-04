@@ -6,12 +6,13 @@ import sys
 from uuid import uuid4
 
 from desktop_data import (
-    LABELS, SLOTS, WORKBOOK, absolute_path, batch_summary, find_batches, read_object,
+    LABELS, SLOTS, WORKBOOK, absolute_path, batch_summary, equipment_screenshots,
+    find_batches, read_object,
 )
 
 
 from PySide6.QtCore import QProcess, QSettings, QSize, QTimer, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QImageReader, QMovie, QPixmap
+from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QMovie, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QGridLayout, QLabel, QLineEdit, QListWidget, QMainWindow, QMenu,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 from desktop_theme import follow_system
 
 PORTRAIT_SIZE = QSize(176, 300)
+SCREENSHOT_THUMBNAIL_SIZE = QSize(54, 68)
 
 
 def main():
@@ -318,12 +320,23 @@ class MainWindow(QMainWindow):
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(10)
         self.gear_fields = {}
+        self.gear_thumbnails = {}
+        self.screenshots = {}
         for index, (slot, title) in enumerate(SLOTS.items()):
             panel = QFrame(objectName="gear")
             content = QVBoxLayout(panel)
             content.setContentsMargins(12, 10, 12, 10)
             content.setSpacing(6)
-            content.addWidget(label(title, "gearTitle"))
+            header = QHBoxLayout()
+            header.addWidget(label(title, "gearTitle"), 1, Qt.AlignmentFlag.AlignTop)
+            thumbnail = button("", lambda checked=False, slot=slot: open_path(self.screenshots.get(slot)))
+            thumbnail.setObjectName("gearThumbnail")
+            thumbnail.setAccessibleName(f"查看{title}装备原图")
+            thumbnail.setToolTip(f"打开{title}装备原图")
+            thumbnail.setIconSize(SCREENSHOT_THUMBNAIL_SIZE)
+            thumbnail.hide()
+            header.addWidget(thumbnail)
+            content.addLayout(header)
             values = QGridLayout()
             values.setContentsMargins(0, 0, 0, 0)
             values.setColumnStretch(0, 1)
@@ -332,6 +345,7 @@ class MainWindow(QMainWindow):
             content.addLayout(values)
             content.addStretch()
             self.gear_fields[slot] = values
+            self.gear_thumbnails[slot] = thumbnail
             grid.addWidget(panel, index // 2, index % 2)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
@@ -449,6 +463,12 @@ class MainWindow(QMainWindow):
         self.portrait_note.clear()
         self.portrait_note.hide()
         self.gear_area.setVisible(bool(name))
+        self.screenshots = equipment_screenshots(self.current_batch, name) if record else {}
+        for slot, thumbnail in self.gear_thumbnails.items():
+            path = self.screenshots.get(slot)
+            picture = self.read_scaled_image(str(path), SCREENSHOT_THUMBNAIL_SIZE) if path else QPixmap()
+            thumbnail.setIcon(QIcon(picture) if not picture.isNull() else QIcon())
+            thumbnail.setVisible(not picture.isNull())
         if not name:
             self.stop_portrait_movie()
             self.role_summary.clear()
@@ -480,17 +500,17 @@ class MainWindow(QMainWindow):
         return name.encode("utf-8").hex()
 
     @staticmethod
-    def portrait_image(path):
+    def read_scaled_image(path, target_size):
         reader = QImageReader(path)
         reader.setAutoTransform(True)
         if not reader.canRead():
             return QPixmap()
         size = reader.size()
         if size.isValid():
-            reader.setScaledSize(size.scaled(PORTRAIT_SIZE, Qt.AspectRatioMode.KeepAspectRatio))
+            reader.setScaledSize(size.scaled(target_size, Qt.AspectRatioMode.KeepAspectRatio))
         picture = QPixmap.fromImage(reader.read())
         return picture.scaled(
-            PORTRAIT_SIZE, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            target_size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
         ) if not picture.isNull() else picture
 
     def stop_portrait_movie(self):
@@ -518,7 +538,7 @@ class MainWindow(QMainWindow):
                 movie.start()
                 return
             movie.deleteLater()
-        picture = self.portrait_image(path) if path else QPixmap()
+        picture = self.read_scaled_image(path, PORTRAIT_SIZE) if path else QPixmap()
         if picture.isNull():
             self.avatar.setText(name[:1])
         else:
@@ -531,7 +551,7 @@ class MainWindow(QMainWindow):
         )
         if not path:
             return
-        picture = self.portrait_image(path)
+        picture = self.read_scaled_image(path, PORTRAIT_SIZE)
         if picture.isNull():
             self.portrait_note.setText("无法读取这张图片，请选择其他文件。")
             self.portrait_note.show()

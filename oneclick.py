@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 import json
+import sys
 import time
 import cv2
 import numpy as np
@@ -429,7 +430,8 @@ def main():
         desk=None
         try:
             desk=FastDesktop(args)
-            folder=Path(__file__).parent/'logs';folder.mkdir(exist_ok=True)
+            root=Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
+            folder=root/'logs';folder.mkdir(exist_ok=True)
             desk.shot().save(folder/'startup-check.png')
             print(f'启动预检通过：游戏已在前台，截图边界{desk.rect}。未进行角色点击或写表。',flush=True)
             return 0

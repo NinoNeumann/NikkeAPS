@@ -1,0 +1,23 @@
+$ErrorActionPreference = 'Stop'
+$repo = $PSScriptRoot
+$python = Join-Path $repo '.venv\Scripts\python.exe'
+& $python -c 'import struct, sys; sys.exit(0 if sys.platform == "win32" and struct.calcsize("P") == 8 else 1)'
+if ($LASTEXITCODE -ne 0) { throw 'A Windows x64 virtual environment is required.' }
+$buildRoot = Join-Path $repo 'outputs\portable-build'
+$dist = Join-Path $repo 'outputs\portable'
+New-Item -ItemType Directory -Force -Path $buildRoot, $dist | Out-Null
+Push-Location $repo
+try {
+    & $python -m PyInstaller --noconfirm --onedir --windowed --name NikkeAPS `
+        --distpath $dist --workpath (Join-Path $buildRoot 'work') --specpath $buildRoot `
+        --add-data ((Join-Path $repo 'assets') + ':assets') --collect-data rapidocr desktop_app.py
+    if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed.' }
+
+    $bundle = Join-Path $dist 'NikkeAPS'
+    Copy-Item -LiteralPath '练度模板.xlsx', '启动设置示例.json', 'README.md' -Destination $bundle
+    $zip = Join-Path $dist 'NikkeAPS-Windows-x64.zip'
+    Compress-Archive -Path $bundle -DestinationPath $zip -Force
+    Get-FileHash -LiteralPath $zip -Algorithm SHA256
+} finally {
+    Pop-Location
+}

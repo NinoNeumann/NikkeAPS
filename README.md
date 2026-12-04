@@ -2,9 +2,13 @@
 
 《胜利女神：新的希望》Windows PC 中文客户端装备词条采集工具。读取指定结构的 Excel 角色名单，从大厅进入角色列表，自动读取四件装备，保存为新的工作簿。
 
-当前为需要安装依赖的 Python 源码测试版。每角色 2 秒目标尚未达成，其他电脑尚未进行实际验收。
+桌面版使用 PySide6，界面跟随 Windows 浅色或深色设置。首页可以进入练度提取并查看最近结果，词条结果页可以按批次和角色查看已确认的装备词条。每角色 2 秒目标尚未达成。
 
-## 首次安装
+## 便携版与源码安装
+
+使用便携版时，完整解压 Windows x64 ZIP，双击目录里的 `NikkeAPS.exe`。默认模板、日志、运行结果和本机配置位于应用目录，请将其解压到有写入权限的位置。首次 OCR 初始化可能需要联网。使用源码开发时按下面步骤安装。
+
+### 源码首次安装
 
 1. 准备 64 位 Python 3.12 或 3.11。`setup.cmd` 会检测现有项目环境、`py` 启动器、PATH 和常见安装目录，不强制要求存在 `py` 命令。
 2. 完整下载并解压本项目，双击 `setup.cmd`，等待出现 `Setup completed`。
@@ -40,12 +44,13 @@ setup.cmd "C:\path\to\python.exe"
 
 ## 启动
 
-1. 游戏完成加载并停在大厅，关闭遮挡页面的弹窗，放在主显示器内。
-2. 游戏以管理员运行时，右键 `start-oneclick.cmd` → **以管理员身份运行**，由使用者确认 Windows 提示。
-3. 游戏为普通权限时，双击 `start-oneclick.vbs`。无黑框启动器将日志写到文件，并在结束或失败时显示提示。
-4. 采集期间不要操作鼠标键盘或切换窗口。按 Esc 或将鼠标移到屏幕左上角可停止。
+1. 源码目录双击 `start-nikkeaps.vbs`，便携版双击 `NikkeAPS.exe`，打开首页。
+2. 游戏完成加载后停在大厅，关闭遮挡页面的弹窗。若游戏以管理员身份运行，桌面版 EXE 也需由用户以管理员身份启动。源码版可在同等权限的终端运行 `.\.venv\Scripts\pythonw.exe .\desktop_app.py`。
+3. 进入「练度提取」，选择模板、输出目录和角色范围。可先点「启动预检」检查游戏窗口和截图，再点「开始提取」。
+4. 采集期间保持游戏在前台，避免操作鼠标键盘或切换窗口。按 Esc 或将鼠标移到屏幕左上角可停止。
+5. 在「词条结果」选择批次，搜索或选中角色查看四个装备部位，或打开导出的 Excel。游戏中断后，已经保存的部分也可查看。
 
-程序会先检查输入权限，激活并调整游戏窗口；权限不足时会说明原因。采集流程不会自动处理 Windows 权限确认框。
+`start-oneclick.vbs`、`start-oneclick.cmd` 和原命令行参数仍可用于诊断。
 
 ## 结果
 
@@ -87,3 +92,14 @@ $env:NIKKE_WORKBOOK = "D:/资料/练度模板.xlsx"
 直接运行 CLI 时可用 `--workbook`、`--out`、`--targets` 指定输入、输出和角色。旧的 `start-single.cmd`、`start-batch.cmd` 是调试入口，日常从大厅启动请使用 `start-oneclick`。
 
 完整人工安装步骤见 [首次使用说明.txt](首次使用说明.txt)。
+
+## 构建与发布
+
+在 Windows x64 的 PowerShell 7 中，从项目根目录运行：
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+.\build-portable.ps1
+```
+
+构建输出为 `outputs/portable/NikkeAPS-Windows-x64.zip`，构建脚本会输出 SHA-256。功能开发在 `dev` 提交和同步，验收后再通过 PR 合入发布分支 `main`。GitHub Release 承载便携 ZIP。

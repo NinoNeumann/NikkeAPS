@@ -35,7 +35,7 @@ def run(job_path: Path):
             try:
                 job = json.loads(job_path.read_text(encoding="utf-8"))
                 with collector_lock():
-                    import oneclick
+                    from . import oneclick
 
                     sys.argv = [original_argv[0], *job["arguments"]]
                     result["code"] = oneclick.main()

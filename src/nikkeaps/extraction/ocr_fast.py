@@ -3,27 +3,28 @@
 Template locates the effect panel; OCR verifies the equipment slot and reads
 three complete rows. No fuzzy number correction or nearest-tier guessing.
 """
-from pathlib import Path
 import time
 import cv2
 import numpy as np
+
+from ..paths import OCR_RESOURCES
 
 
 class FastEquipmentOCR:
     def __init__(self, engine, parser):
         self.engine, self.parser = engine, parser
-        path=Path(__file__).parent/'assets'/'overload-header.png'
+        path=OCR_RESOURCES/'overload-header.png'
         self.anchor=cv2.imdecode(np.fromfile(path,dtype=np.uint8),cv2.IMREAD_GRAYSCALE)
         if self.anchor is None: raise RuntimeError(f'定位模板缺失: {path}')
-        self.tier9=cv2.imdecode(np.fromfile(Path(__file__).parent/'assets'/'tier9.png',dtype=np.uint8),
+        self.tier9=cv2.imdecode(np.fromfile(OCR_RESOURCES/'tier9.png',dtype=np.uint8),
                                 cv2.IMREAD_GRAYSCALE)
-        self.slot_refs=[cv2.imdecode(np.fromfile(Path(__file__).parent/'assets'/f'slot-{s}.png',
+        self.slot_refs=[cv2.imdecode(np.fromfile(OCR_RESOURCES/f'slot-{s}.png',
                         dtype=np.uint8),cv2.IMREAD_GRAYSCALE) for s in ('head','body','arms','feet')]
-        self.empty_ref=cv2.imdecode(np.fromfile(Path(__file__).parent/'assets'/'empty-header.png',
+        self.empty_ref=cv2.imdecode(np.fromfile(OCR_RESOURCES/'empty-header.png',
                                    dtype=np.uint8),cv2.IMREAD_GRAYSCALE)
-        self.empty_slots=[cv2.imdecode(np.fromfile(Path(__file__).parent/'assets'/f'empty-slot-{s}.png',
+        self.empty_slots=[cv2.imdecode(np.fromfile(OCR_RESOURCES/f'empty-slot-{s}.png',
                           dtype=np.uint8),0) for s in ('head','body','arms','feet')]
-        self.empty_slots_full=[cv2.imdecode(np.fromfile(Path(__file__).parent/'assets'/f'empty-slot-{s}-full.png',
+        self.empty_slots_full=[cv2.imdecode(np.fromfile(OCR_RESOURCES/f'empty-slot-{s}-full.png',
                                dtype=np.uint8),0) for s in ('head','body','arms','feet')]
 
     def line(self, image, box, scale=3):

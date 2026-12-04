@@ -30,7 +30,7 @@ for %%V in (312 311) do (
 )
 if not defined NIKKE_SETUP_PYTHON goto missing_python
 echo Using Python: "%NIKKE_SETUP_PYTHON%"
-"%NIKKE_SETUP_PYTHON%" "%~dp0install_dependencies.py" %NIKKE_SETUP_CHECK%
+"%NIKKE_SETUP_PYTHON%" "%~dp0scripts\install_dependencies.py" %NIKKE_SETUP_CHECK%
 set "NIKKE_SETUP_EXIT=%ERRORLEVEL%"
 goto finish
 

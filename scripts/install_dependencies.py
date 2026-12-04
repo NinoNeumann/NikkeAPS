@@ -17,7 +17,7 @@ def main():
         return 1
     print(f'Python检测通过：{sys.version.split()[0]}，64位，{sys.executable}',flush=True)
     if args.check_only:return 0
-    root=Path(__file__).resolve().parent
+    root=Path(__file__).resolve().parents[1]
     python=root/'.venv'/'Scripts'/'python.exe'
     log_path=root/'setup-install.log'
     env=dict(os.environ,PYTHONIOENCODING='utf-8',PYTHONUTF8='1')
@@ -34,11 +34,11 @@ def main():
                 run([sys.executable,'-m','venv',str(root/'.venv')])
             else:print('[1/3] 使用项目现有虚拟环境',flush=True)
             run([str(python),'-c',"import sys,struct; assert sys.version_info[:2] in ((3,11),(3,12)) and struct.calcsize('P')==8"])
-            print('[2/3] 安装依赖（首次需要联网）',flush=True)
+            print('[2/3] 安装项目和依赖（首次需要联网）',flush=True)
             run([str(python),'-m','pip','install','--disable-pip-version-check',
-                 '-r',str(root/'requirements.txt')])
+                 '--editable',str(root)])
             print('[3/3] 检查依赖并准备配置',flush=True)
-            run([str(python),'-c','import rapidocr,onnxruntime,mss,pyautogui,PIL,numpy,openpyxl,lxml,cv2,pyperclip; from PySide6 import QtWidgets, QtWebEngineWidgets; print("Dependency imports OK")'])
+            run([str(python),'-c','import nikkeaps,rapidocr,onnxruntime,mss,pyautogui,PIL,numpy,openpyxl,lxml,cv2,pyperclip; from PySide6 import QtWidgets, QtWebEngineWidgets; print("Dependency imports OK")'])
             settings=root/'启动设置.json'
             if not settings.exists():shutil.copyfile(root/'启动设置示例.json',settings)
             print('Setup completed. 请编辑启动设置.json，再按README启动。',flush=True)

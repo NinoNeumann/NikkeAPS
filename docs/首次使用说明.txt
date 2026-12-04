@@ -14,7 +14,7 @@ NIKKE 装备词条采集工具：另一台电脑首次使用
 1. 双击 setup.cmd。
 2. 等待安装结束，看到 Setup completed；安装脚本会从示例生成“启动设置.json”，已有配置会保留。
 3. 新版setup不强制要求py命令，会依次检测现有.venv、py启动器、PATH和常见Python安装目录；会跳过Windows应用商店占位入口。
-4. setup.cmd会在工具目录创建.venv并安装requirements.txt里的依赖。
+4. setup.cmd会在工具目录创建.venv，并安装NikkeAPS和requirements.txt里的依赖。
    它不会安装Python、安装游戏、登录账号或准备Excel模板。
 5. 安装及首次OCR初始化需要网络；首次启动可能下载OCR模型。
 6. 如未找到可用Python，请先安装Python；已有自定义安装可运行 setup.cmd "C:\path\to\python.exe"。

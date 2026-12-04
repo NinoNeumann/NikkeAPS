@@ -12,7 +12,7 @@
 
 1. 准备 64 位 Python 3.12 或 3.11。`setup.cmd` 会检测现有项目环境、`py` 启动器、PATH 和常见安装目录，不强制要求存在 `py` 命令。
 2. 完整下载并解压本项目，双击 `setup.cmd`，等待出现 `Setup completed`。
-3. 安装脚本会创建 `.venv`、安装 `requirements.txt`，并从 `启动设置示例.json` 生成本机的 `启动设置.json`。已有配置会保留。
+3. 安装脚本会创建 `.venv`，以可编辑方式安装 `src/nikkeaps` 及 `requirements.txt` 声明的依赖，并从 `启动设置示例.json` 生成本机的 `启动设置.json`。已有配置会保留。
 4. 项目根目录已附带`练度模板.xlsx`，默认配置直接使用这个相对路径，无需修改表格位置。也可以自行指定同结构模板。仓库不包含采集结果、个人配置、截图缓存或模型。
 
 安装与首次 OCR 初始化可能需要联网下载依赖和模型。之后截图识别在本地进行。
@@ -45,13 +45,13 @@ setup.cmd "C:\path\to\python.exe"
 ## 启动
 
 1. 源码目录双击 `start-nikkeaps.vbs`，便携版双击 `NikkeAPS.exe`，打开首页。
-2. 游戏完成加载后停在大厅，关闭遮挡页面的弹窗。若游戏以管理员身份运行，桌面版 EXE 也需由用户以管理员身份启动。源码版可在同等权限的终端运行 `.\.venv\Scripts\pythonw.exe .\desktop_app.py`。
+2. 游戏完成加载后停在大厅，关闭遮挡页面的弹窗。若游戏以管理员身份运行，桌面版 EXE 也需由用户以管理员身份启动。源码版可在同等权限的终端运行 `.\.venv\Scripts\pythonw.exe -m nikkeaps`。
 3. 进入「练度提取」，选择模板、输出目录和角色范围。可先点「启动预检」检查游戏窗口和截图，再点「开始提取」。
 4. 采集期间保持游戏在前台，避免操作鼠标键盘或切换窗口。按 Esc 或将鼠标移到屏幕左上角可停止。
 5. 提取结束后点「浏览我的 NIKKE」进入本次批次。从左侧搜索并选中角色，可查看角色预览卡和四个部位的词条，也可在顶部切换历史批次或打开导出的 Excel。游戏中断后，已经保存的部分也可查看。
 6. 左侧播放本地 Spine 4.0 / 4.1 动画。角色预览默认选「站立」，可切换到「战斗」。有站立资源时，可以选择「装扮」。同一装扮有多份资源时出现「版本」，默认优先使用标准来源，并分别记住各个装扮所选的版本。「立绘」菜单也可以手动关联对应姿态的素材。缺少站立素材时显示静态封面或占位。
 7. 装备卡片的「图标…」可从本地图库选择该部位的装备图片。选择按批次、角色和部位保存，也可以恢复截图。点击有截图的缩略图可打开原图。
-7. 新采集批次会从角色详情的装备栏保存已确认部位的小图，并在装备卡上显示。点击可看完整的装备面板截图。以前的批次没有小图时，仍可查看原有截图和词条。
+8. 新采集批次会从角色详情的装备栏保存已确认部位的小图，并在装备卡上显示。点击可看完整的装备面板截图。以前的批次没有小图时，仍可查看原有截图和词条。
 
 `start-oneclick.vbs`、`start-oneclick.cmd` 和原命令行参数仍可用于诊断。
 
@@ -94,7 +94,25 @@ $env:NIKKE_WORKBOOK = "D:/资料/练度模板.xlsx"
 
 直接运行 CLI 时可用 `--workbook`、`--out`、`--targets` 指定输入、输出和角色。旧的 `start-single.cmd`、`start-batch.cmd` 是调试入口，日常从大厅启动请使用 `start-oneclick`。
 
-完整人工安装步骤见 [首次使用说明.txt](首次使用说明.txt)。
+完整人工安装步骤见 [首次使用说明.txt](docs/首次使用说明.txt)。
+
+## 项目结构
+
+```text
+NikkeAPS/
+├── pyproject.toml
+├── src/nikkeaps/
+│   ├── ui/              # Qt 页面和主题
+│   ├── extraction/      # 采集、OCR 和 Excel 导出
+│   ├── media/           # Spine、立绘和装备图库
+│   └── resources/ocr/   # 随应用分发的 OCR 模板
+├── tests/               # 词条解析、工作簿、角色列表和窗口测试
+├── scripts/             # 安装、构建和诊断工具
+├── docs/                # 首次使用说明
+└── outputs/             # 本机素材与构建产物
+```
+
+源码版和便携版都从各自的应用目录定位 `练度模板.xlsx`、配置、`runs/` 和 `logs/`。根目录保留现有的 Windows 启动入口。只更新源码的开发环境可运行 `.\.venv\Scripts\python.exe -m pip install -e .` 注册包。
 
 ## 本地 Spine 预览
 
@@ -108,7 +126,7 @@ $env:NIKKE_WORKBOOK = "D:/资料/练度模板.xlsx"
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
-.\build-portable.ps1
+.\scripts\build-portable.ps1
 ```
 
 构建输出为 `outputs/portable/NikkeAPS-Windows-x64.zip`，构建脚本会输出 SHA-256。功能开发在 `dev` 提交和同步，验收后再通过 PR 合入发布分支 `main`。GitHub Release 承载便携 ZIP。

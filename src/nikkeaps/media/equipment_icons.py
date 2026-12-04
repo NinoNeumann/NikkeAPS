@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 import re
 from zipfile import BadZipFile, ZipFile
 
-from spine_assets import preview_directories
+from ..paths import preview_directories
 
 
 ARCHIVE_NAME = "装备图标_72张.zip"

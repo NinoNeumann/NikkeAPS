@@ -7,7 +7,7 @@ import json
 from pathlib import Path, PureWindowsPath
 import re
 
-from spine_assets import preview_directories
+from ..paths import preview_directories
 
 
 STANDING_LIBRARY = "11_角色待机与皮肤"

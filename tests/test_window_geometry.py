@@ -1,5 +1,5 @@
 import unittest
-from window_geometry import inside_primary,placement
+from nikkeaps.extraction.window_geometry import inside_primary,placement
 
 
 class WindowGeometryTests(unittest.TestCase):

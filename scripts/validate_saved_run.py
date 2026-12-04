@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 from PIL import Image
 from rapidocr import RapidOCR
-from nikke_extract import template,parse_rows,DEFAULT_BOOK,SLOTS
-from ocr_fast import FastEquipmentOCR
+from nikkeaps.extraction.nikke_extract import template,parse_rows,DEFAULT_BOOK,SLOTS
+from nikkeaps.extraction.ocr_fast import FastEquipmentOCR
 
 
 def main():

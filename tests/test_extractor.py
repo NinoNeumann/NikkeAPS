@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from decimal import Decimal
 from lxml import etree as ET
-from nikke_extract import (FIELDS, NS, DEFAULT_BOOK, parse_rows, match_role,
+from nikkeaps.extraction.nikke_extract import (FIELDS, NS, DEFAULT_BOOK, parse_rows, match_role,
                            template, export_book)
 
 

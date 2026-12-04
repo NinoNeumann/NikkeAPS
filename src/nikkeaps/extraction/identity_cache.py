@@ -6,7 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
-from nikke_extract import norm,atomic_json
+from .nikke_extract import norm,atomic_json
 POWER_BOX=(1628,269,1747,301)
 
 

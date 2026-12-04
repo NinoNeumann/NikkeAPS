@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
-from desktop_data import read_object
+from ..data import read_object
+from ..paths import preview_directories
 
 
 STANDING = "standing"
@@ -68,13 +69,6 @@ def load_asset(folder):
     animations = tuple(item["name"] for item in validation.get("animations", [])
                        if isinstance(item, dict) and isinstance(item.get("name"), str))
     return SpineAsset(folder, skeleton, atlas, pages, version, alpha_modes.pop(), animations)
-
-
-def preview_directories(root, name):
-    """Locate development/portable-side output folders without hardcoding a date."""
-    ancestors = (root, *root.parents)
-    candidates = (base / name for parent in ancestors for base in (parent, parent / "outputs"))
-    return tuple(dict.fromkeys(path for path in candidates if path.is_dir()))
 
 
 def asset_libraries(root):

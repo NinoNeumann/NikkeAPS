@@ -1,5 +1,5 @@
 import unittest
-from roster_plan import segments
+from nikkeaps.extraction.roster_plan import segments
 
 
 class RosterPlanTests(unittest.TestCase):

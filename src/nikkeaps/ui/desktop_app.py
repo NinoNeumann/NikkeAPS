@@ -20,7 +20,7 @@ from ..media.spine_standing import Costume, StandingTake, standing_costumes, sta
 from ..paths import WORKBOOK_TEMPLATE, application_root
 
 
-from PySide6.QtCore import QEvent, QProcess, QSettings, QSize, QTimer, Qt, QUrl
+from PySide6.QtCore import QEvent, QProcess, QSettings, QSignalBlocker, QSize, QTimer, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
@@ -462,7 +462,7 @@ class MainWindow(QMainWindow):
         if index >= 0:
             self.batches.setCurrentIndex(index)
 
-    def refresh_results(self):
+    def refresh_results(self, *, completed_batch=None):
         try:
             batches = find_batches(self.output_roots)
         except OSError as error:
@@ -482,7 +482,13 @@ class MainWindow(QMainWindow):
                 self.home_status.setText(f"最近结果无法读取：{error}")
         else:
             self.home_status.setText("暂无提取结果。")
-        refresh_combo(self.batches, [(self.batch_title(path), str(path)) for path in batches], True)
+        entries = [(self.batch_title(path), str(path)) for path in batches]
+        if completed_batch in batches:
+            with QSignalBlocker(self.search):
+                self.search.clear()
+            replace_choices(self.batches, entries, str(completed_batch))
+        else:
+            refresh_combo(self.batches, entries, True)
         self.load_batch()
 
     @staticmethod
@@ -1006,10 +1012,13 @@ class MainWindow(QMainWindow):
         except (OSError, ValueError):
             result = {}
         report = result.get("report")
+        completed_batch = None
         if report:
-            self.run_batch = Path(report["结果目录"])
+            self.run_batch = Path(report["结果目录"]).resolve()
             self.run_folder.setEnabled(self.run_batch.is_dir())
             self.browse_run.setEnabled(self.run_batch.is_dir())
+            if report.get("已采集"):
+                completed_batch = self.run_batch
             issues = report.get("待核对", [])
             stopped = any(str(item.get("error", "")).startswith("KeyboardInterrupt:") for item in issues)
             title = "提取已停止" if stopped else ("提取完成" if code == 0 else "提取结束，有待核对项")
@@ -1021,7 +1030,7 @@ class MainWindow(QMainWindow):
         else:
             self.status.setText(f"{self.run_kind}进程异常退出，请查看日志。")
         self.clear_job()
-        self.refresh_results()
+        self.refresh_results(completed_batch=completed_batch)
 
     def clear_job(self):
         self.timer.stop()

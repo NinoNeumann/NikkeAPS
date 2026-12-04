@@ -3,10 +3,12 @@
 Template locates the effect panel; OCR verifies the equipment slot and reads
 three complete rows. No fuzzy number correction or nearest-tier guessing.
 """
+import re
 import time
 import cv2
 import numpy as np
 
+from ..data import equipment_panel_close
 from ..paths import OCR_RESOURCES
 
 
@@ -35,6 +37,30 @@ class FastEquipmentOCR:
         if not out.txts or len(out.txts)!=1:
             raise ValueError('单行文字未识别')
         return str(out.txts[0]),float(out.scores[0])
+
+    def read_equipment_level(self, image, metadata, confidence=.90, *, scale=3):
+        """Read the two digits printed on the equipment tile's lower left."""
+        close = equipment_panel_close(metadata)
+        if metadata.get("kind") == "unequipped" or close is None:
+            return None
+        x, y = close
+        box = (x - 186, y + 83, x - 169, y + 103)
+        if not (0 <= box[0] < box[2] <= image.width and 0 <= box[1] < box[3] <= image.height):
+            return None
+        try:
+            text, score = self.line(image, box, scale)
+        except ValueError:
+            return None
+        if score >= confidence and re.fullmatch(r"[0-9]{2}", text.strip()):
+            return int(text), score
+        return None
+
+    def confirm_equipment_level(self, first, second, first_metadata, second_metadata, confidence=.90):
+        first_level = self.read_equipment_level(first, first_metadata, confidence)
+        second_level = self.read_equipment_level(second, second_metadata, confidence, scale=4)
+        if first_level is not None and second_level is not None and first_level[0] == second_level[0]:
+            second_metadata["equipment_level"] = second_level[0]
+            second_metadata["equipment_level_score"] = min(first_level[1], second_level[1])
 
     def locate(self,image):
         gray=cv2.cvtColor(np.asarray(image),cv2.COLOR_RGB2GRAY)

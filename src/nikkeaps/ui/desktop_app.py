@@ -11,7 +11,7 @@ from ..data import (
     LABELS, SLOTS, WORKBOOK, absolute_path, batch_summary, equipment_media,
     find_batches, read_object,
 )
-from ..media.equipment_icons import equipment_icons
+from ..media.equipment_icons import equipment_icons, match_equipment_icon
 from ..media.spine_assets import (
     BATTLE, POSE_NAMES, STANDING, asset_libraries, asset_pose, default_asset,
     load_asset, runtime_files,
@@ -33,7 +33,6 @@ from PySide6.QtWidgets import (
 from .desktop_theme import follow_system
 
 PORTRAIT_SIZE = QSize(208, 352)
-SCREENSHOT_THUMBNAIL_SIZE = QSize(54, 68)
 EQUIPMENT_ICON_SIZE = QSize(60, 60)
 
 
@@ -385,6 +384,7 @@ class MainWindow(QMainWindow):
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(10)
         self.gear_fields = {}
+        self.gear_levels = {}
         self.gear_thumbnails = {}
         self.gear_icon_buttons = {}
         self.screenshots = {}
@@ -394,14 +394,19 @@ class MainWindow(QMainWindow):
             content.setContentsMargins(12, 10, 12, 10)
             content.setSpacing(6)
             header = QHBoxLayout()
-            header.addWidget(label(title, "gearTitle"), 1, Qt.AlignmentFlag.AlignTop)
+            heading = QVBoxLayout()
+            heading.setSpacing(4)
+            heading.addWidget(label(title, "gearTitle"))
+            level = label("", "muted")
+            level.setAccessibleName(f"{title}装备等级")
+            level.hide()
+            heading.addWidget(level)
+            header.addLayout(heading, 1)
             thumbnail = button("", lambda checked=False, slot=slot: self.open_equipment_image(slot))
             thumbnail.setObjectName("gearThumbnail")
-            thumbnail.setAccessibleName(f"查看{title}装备原图")
-            thumbnail.setToolTip(f"打开{title}装备原图")
-            thumbnail.setIconSize(SCREENSHOT_THUMBNAIL_SIZE)
+            thumbnail.setIconSize(EQUIPMENT_ICON_SIZE)
             thumbnail.hide()
-            header.addWidget(thumbnail)
+            header.addWidget(thumbnail, alignment=Qt.AlignmentFlag.AlignTop)
             content.addLayout(header)
             values = QGridLayout()
             values.setContentsMargins(0, 0, 0, 0)
@@ -415,6 +420,7 @@ class MainWindow(QMainWindow):
             choose_icon.hide()
             content.addWidget(choose_icon, alignment=Qt.AlignmentFlag.AlignRight)
             self.gear_fields[slot] = values
+            self.gear_levels[slot] = level
             self.gear_thumbnails[slot] = thumbnail
             self.gear_icon_buttons[slot] = choose_icon
             grid.addWidget(panel, index // 2, index % 2)
@@ -602,20 +608,25 @@ class MainWindow(QMainWindow):
         catalog = equipment_icons(self.root) if record else {}
         self.screenshots = {}
         for slot, thumbnail in self.gear_thumbnails.items():
-            icon, panel = media.get(slot, (None, None))
-            self.screenshots[slot] = panel or icon
-            choices = catalog.get(slot, ()) if isinstance(record.get(slot), dict) else ()
+            evidence = media.get(slot)
+            unequipped = evidence is not None and evidence.unequipped
+            collected = isinstance(record.get(slot), dict)
+            choices = catalog.get(slot, ()) if collected and not unequipped else ()
+            level = evidence.level if evidence is not None else None
+            level_label = self.gear_levels[slot]
+            level_text = f"装备等级 {level:02d}" if level is not None else "等级未识别"
+            level_label.setText("未装备" if unequipped else level_text)
+            level_label.setVisible(collected)
+            self.screenshots[slot] = (evidence.panel or evidence.tile) if evidence is not None else None
             self.gear_icon_buttons[slot].setVisible(bool(choices))
             selected = self.portrait_settings.value(self.equipment_icon_key(name, slot), "", type=str) if choices else ""
             chosen = next((item for item in choices if item.name == selected), None)
+            if chosen is None:
+                chosen = match_equipment_icon(choices, evidence)
             picture = self.equipment_pixmap(chosen) if chosen else QPixmap()
             if not picture.isNull():
                 picture = picture.scaled(EQUIPMENT_ICON_SIZE, Qt.AspectRatioMode.KeepAspectRatio,
                                          Qt.TransformationMode.SmoothTransformation)
-            if picture.isNull() and icon:
-                picture = self.read_scaled_image(str(icon), EQUIPMENT_ICON_SIZE)
-            if picture.isNull() and panel:
-                picture = self.read_scaled_image(str(panel), SCREENSHOT_THUMBNAIL_SIZE)
             thumbnail.setIcon(QIcon(picture) if not picture.isNull() else QIcon())
             thumbnail.setVisible(not picture.isNull())
             has_screenshot = self.screenshots[slot] is not None
@@ -667,7 +678,7 @@ class MainWindow(QMainWindow):
         apply.setEnabled(choices.currentItem() is not None)
         choices.currentItemChanged.connect(lambda item, _: apply.setEnabled(item is not None))
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
-        restore = buttons.addButton("恢复截图", QDialogButtonBox.ButtonRole.ResetRole)
+        restore = buttons.addButton("恢复自动匹配", QDialogButtonBox.ButtonRole.ResetRole)
         restore.setEnabled(bool(selected))
         restore.clicked.connect(lambda: dialog.done(2))
         buttons.accepted.connect(dialog.accept)

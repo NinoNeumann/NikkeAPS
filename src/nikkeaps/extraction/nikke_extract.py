@@ -14,6 +14,7 @@ import zipfile
 from lxml import etree as ET
 from decimal import Decimal
 
+from ..data import EQUIPMENT_PANEL_BOX
 from ..paths import WORKBOOK_TEMPLATE, application_root
 
 FIELDS = ['优越', '攻击', '装弹', '暴伤', '暴率', '蓄速', '蓄伤', '命中', '防御']
@@ -26,6 +27,7 @@ LABELS = {'优越': ['优越代码伤害'], '攻击': ['攻击力增加'],
           '命中': ['命中率'], '防御': ['防御力增加']}
 DEFAULT_BOOK = os.environ.get('NIKKE_WORKBOOK', str(application_root() / WORKBOOK_TEMPLATE))
 NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+ROLE_ALIASES = {'赛莲': '小美人鱼', '赛连': '小美人鱼'}
 
 
 def equipment_icon_crop(detail_frame, slot_index):
@@ -38,6 +40,11 @@ def norm(s):
     return re.sub(r'[^\u4e00-\u9fffA-Za-z]', '', str(s))
 
 
+def canonical_role(name):
+    key = norm(name)
+    return ROLE_ALIASES.get(key, key)
+
+
 def template(path):
     import openpyxl
     wb = openpyxl.load_workbook(path, data_only=False)
@@ -48,7 +55,7 @@ def template(path):
                 value = sh.cell(row, col).value
                 if not isinstance(value, str) or not re.match(r'^\d+\s*\n', value):
                     continue
-                name = norm(value)
+                name = canonical_role(value)
                 if not name or sh.cell(row, col + 1).value != '优越':
                     continue
                 if [sh.cell(row+i, col+1).value for i in range(9)] != FIELDS:
@@ -101,7 +108,8 @@ def search_queries(wb,roles):
         sheet,row,col=locs[0]
         parts=[s.strip() for s in str(wb[sheet].cell(row,col-2).value).splitlines()[1:] if s.strip()]
         parts=[s for s in parts if s!='珍藏品']
-        queries[name]='：'.join(parts)
+        query='：'.join(parts)
+        queries[name]=ROLE_ALIASES.get(query,query)
     queries.update({'红莲暗影':'红莲：暗影','索达闪亮兔女郎':'索达：闪亮兔女郎'})
     return queries
 
@@ -139,7 +147,10 @@ def export_book(source, destination, records, overwrite=False):
     # drawings and unsupported native features. Never round-trip via openpyxl.
     wb, roles, allowed = template(source)
     changes = {}
-    for name, record in records.items():
+    for recorded_name, record in records.items():
+        name = canonical_role(recorded_name)
+        if recorded_name != name and name in records:
+            continue
         if name not in roles or not all(s in record for s in SLOTS):
             continue
         for slot in SLOTS:
@@ -447,14 +458,15 @@ class Desktop:
             img=self.shot()
             try:
                 value,meta=self.fast.read(img,index,allowed,self.args.confidence)
-                if previous==value:
-                    img.crop((704,48,1092,743)).save(folder/f'{SLOTS[index]}.png')
+                if previous is not None and previous[0]==value:
+                    self.fast.confirm_equipment_level(previous[1], img, previous[2], meta, self.args.confidence)
+                    img.crop(EQUIPMENT_PANEL_BOX).save(folder/f'{SLOTS[index]}.png')
                     meta['total_seconds']=time.perf_counter()-started
                     atomic_json(folder/f'{SLOTS[index]}.json',meta)
                     self.click(*meta['close'])
                     print(f'  {SLOTS[index]} {meta["total_seconds"]:.2f}s {value}',flush=True)
                     return value
-                previous=value
+                previous=(value,img,meta)
             except ValueError as e:
                 previous=None; last=str(e)
             time.sleep(.10)
@@ -494,11 +506,11 @@ def main():
     sequence=json.loads(args.sequence.read_text(encoding='utf-8')) if args.sequence else None
     try:
         if not args.replay:
-            if args.name and norm(args.name) not in roles:
+            if args.name and canonical_role(args.name) not in roles:
                 raise ValueError('角色名不存在。可选：'+ '、'.join(roles))
             desk=Desktop(args)
             if args.search:
-                selected=[norm(x) for x in args.targets.split(',')] if args.targets else list(roles)
+                selected=[canonical_role(x) for x in args.targets.split(',')] if args.targets else list(roles)
                 queries=search_queries(wb,roles)
                 for i,name in enumerate(selected[:args.limit]):
                     if name not in roles: raise ValueError(f'未知角色: {name}')
@@ -525,9 +537,9 @@ def main():
                     img=desk.detail_ready(); name=None; texts=[]
                 else:
                     name,texts,img=desk.role(roles)
-                name=norm(args.name) if args.name else name
+                name=canonical_role(args.name) if args.name else name
                 if sequence is not None:
-                    name=norm(sequence[i]) if sequence[i] else None
+                    name=canonical_role(sequence[i]) if sequence[i] else None
                     if name and name not in roles: raise RuntimeError('顺序文件中的角色不在模板内')
                 folder=run/f'{i:03d}-{name or "未匹配"}'
                 folder.mkdir()

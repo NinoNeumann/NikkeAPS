@@ -1,4 +1,5 @@
 """Read settings and saved batches without loading the OCR runtime."""
+from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
@@ -12,6 +13,23 @@ LABELS = {
 }
 WORKBOOK = "NIKKE练度统计-自动采集.xlsx"
 BATCH_NAME = re.compile(r"\d{8}-\d{6}(?:-\d{6})?")
+EQUIPMENT_PANEL_BOX = (704, 48, 1092, 743)
+
+
+@dataclass(frozen=True)
+class EquipmentEvidence:
+    tile: Path | None
+    panel: Path | None
+    metadata: dict
+
+    @property
+    def level(self):
+        value = self.metadata.get("equipment_level")
+        return value if type(value) is int and 0 <= value <= 99 else None
+
+    @property
+    def unequipped(self):
+        return self.metadata.get("kind") == "unequipped"
 
 
 def read_object(path: Path):
@@ -41,7 +59,7 @@ def find_batches(roots):
 
 
 def equipment_media(batch, role):
-    """Find each slot's icon and evidence from one unambiguous role directory."""
+    """Find each slot's evidence in just one matching role directory."""
     if batch is None or not role:
         return {}
     folders = []
@@ -54,16 +72,29 @@ def equipment_media(batch, role):
         for slot in SLOTS:
             matches = []
             for folder in folders:
-                icon, panel = folder / f"{slot}-icon.png", folder / f"{slot}.png"
-                icon = icon if icon.is_file() else None
+                tile, panel = folder / f"{slot}-icon.png", folder / f"{slot}.png"
+                tile = tile if tile.is_file() else None
                 panel = panel if panel.is_file() else None
-                if icon or panel:
-                    matches.append((icon, panel))
+                metadata = folder / f"{slot}.json"
+                if tile or panel or metadata.is_file():
+                    matches.append((tile, panel, metadata))
             if len(matches) == 1:
-                media[slot] = matches[0]
+                tile, panel, metadata = matches[0]
+                try:
+                    details = read_object(metadata)
+                except (OSError, ValueError):
+                    details = {}
+                media[slot] = EquipmentEvidence(tile, panel, details)
         return media
     except OSError:
         return {}
+
+
+def equipment_panel_close(metadata):
+    point = metadata.get("close")
+    if isinstance(point, list) and len(point) == 2 and all(type(value) is int for value in point):
+        return tuple(point)
+    return None
 
 
 def batch_summary(report, records):

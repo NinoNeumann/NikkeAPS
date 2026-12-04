@@ -8,9 +8,10 @@ import time
 import cv2
 import numpy as np
 from PIL import Image
+from ..data import EQUIPMENT_PANEL_BOX
 from ..paths import OCR_RESOURCES, application_root
 from .identity_cache import POWER_BOX,IdentityMismatch
-from .nikke_extract import (Desktop,template,search_queries,norm,parse_rows,equipment_icon_crop,
+from .nikke_extract import (Desktop,template,search_queries,norm,canonical_role,parse_rows,equipment_icon_crop,
                            atomic_json,export_book,DEFAULT_BOOK,SLOTS,SLOT_POINTS)
 LAST_REPORT=None
 
@@ -311,6 +312,7 @@ class FastDesktop(Desktop):
         first,meta1=self.fast.read(images[0],index,allowed,self.args.confidence)
         second,meta2=self.fast.read(images[1],index,allowed,self.args.confidence)
         if first!=second: raise ValueError('两帧词条不一致')
+        self.fast.confirm_equipment_level(images[0], images[1], meta1, meta2, self.args.confidence)
         return first,meta2
 
     def collect(self,point,allowed,folder,expected_power=None,start_time=None,navigation='list_entry'):
@@ -379,7 +381,7 @@ class FastDesktop(Desktop):
         # End timestamp precedes only evidence saving, exporting and return UI.
         atomic_json(folder/'耗时.json',timing)
         for index, (slot, image, meta) in enumerate(zip(SLOTS, frames, metas)):
-            image.crop((704,48,1092,743)).save(folder/f'{slot}.png')
+            image.crop(EQUIPMENT_PANEL_BOX).save(folder/f'{slot}.png')
             atomic_json(folder/f'{slot}.json',meta)
             if meta.get('kind') != 'unequipped':
                 # The detail frame is in the same calibrated coordinate space as
@@ -443,7 +445,7 @@ def main():
             if desk:desk.pool.shutdown(wait=True,cancel_futures=True)
     wall_start=time.perf_counter()
     wb,roles,allowed=template(args.workbook); queries=search_queries(wb,roles)
-    selected=[norm(x) for x in args.targets.split(',')] if args.targets else list(roles)
+    selected=list(dict.fromkeys(canonical_role(x) for x in args.targets.split(','))) if args.targets else list(roles)
     if any(n not in roles for n in selected): raise ValueError('名单含表格外角色')
     run=Path(args.out)/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     run.mkdir(parents=True); records={}; timing=[]; errors=[]; desk=None;fallback_started={}

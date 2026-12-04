@@ -6,12 +6,21 @@
 
 ## 首次安装
 
-1. 安装 64 位 Python 3.12 或 3.11，包含 Python Launcher（`py`）。
+1. 准备 64 位 Python 3.12 或 3.11。`setup.cmd` 会检测现有项目环境、`py` 启动器、PATH 和常见安装目录，不强制要求存在 `py` 命令。
 2. 完整下载并解压本项目，双击 `setup.cmd`，等待出现 `Setup completed`。
 3. 安装脚本会创建 `.venv`、安装 `requirements.txt`，并从 `启动设置示例.json` 生成本机的 `启动设置.json`。已有配置会保留。
 4. 另外准备一份同结构的练度模板，填写配置里的原始表格路径。仓库不包含个人 Excel、采集截图或模型。
 
 安装与首次 OCR 初始化可能需要联网下载依赖和模型。之后截图识别在本地进行。
+
+如果没有可用的Python，需要先安装Python；WindowsApps中的商店占位入口不算已安装。安装错误详情保存在`setup-install.log`。自定义解释器位置和检测命令：
+
+```powershell
+setup.cmd --check-python
+setup.cmd "C:\path\to\python.exe"
+```
+
+也可通过`NIKKE_PYTHON`环境变量指定解释器。安装脚本只在本项目`.venv`中安装依赖，并保留已有`启动设置.json`。
 
 ## 配置
 

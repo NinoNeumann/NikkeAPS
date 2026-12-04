@@ -4,7 +4,7 @@ NIKKE 装备词条采集工具：另一台电脑首次使用
 目前只在开发机器的《胜利女神：新的希望》Windows中文客户端上验证过，异机仍须先做单角色试用。
 
 一、准备电脑
-1. 安装Windows 64位Python 3.12或3.11，安装时包含Python Launcher（py启动器）。
+1. 准备Windows 64位Python 3.12或3.11；安装时可包含Python Launcher（py启动器）或将Python加入PATH。
 2. 把压缩包完整解压到一个可写文件夹，例如 D:\NIKKE工具。不要在ZIP预览窗口中直接启动。
 3. 准备一份与原版结构相同的xlsx练度模板，保留角色块、九类词条、数值下拉和公式。
    装备词条输入区应为空。结果写入副本，不覆盖原表；已有数据与本次结果冲突会停止写入。
@@ -13,10 +13,12 @@ NIKKE 装备词条采集工具：另一台电脑首次使用
 二、安装依赖（首次只做一次）
 1. 双击 setup.cmd。
 2. 等待安装结束，看到 Setup completed；安装脚本会从示例生成“启动设置.json”，已有配置会保留。
-3. 如果提示找不到py，先重新安装或补装Python Launcher，再运行setup.cmd。
+3. 新版setup不强制要求py命令，会依次检测现有.venv、py启动器、PATH和常见Python安装目录；会跳过Windows应用商店占位入口。
 4. setup.cmd会在工具目录创建.venv并安装requirements.txt里的依赖。
    它不会安装Python、安装游戏、登录账号或准备Excel模板。
 5. 安装及首次OCR初始化需要网络；首次启动可能下载OCR模型。
+6. 如未找到可用Python，请先安装Python；已有自定义安装可运行 setup.cmd "C:\path\to\python.exe"。
+   setup.cmd --check-python 只检测Python，不安装依赖。安装失败请查看setup-install.log。
 
 三、配置自己的表格
 1. 安装完成后，用记事本打开同目录的“启动设置.json”。也可将“启动设置示例.json”复制后改名为“启动设置.json”。

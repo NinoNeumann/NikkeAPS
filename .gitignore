@@ -12,6 +12,7 @@ verified-records.json
 *验收.json
 *对照.json
 *.xlsx
+!/练度模板.xlsx
 *.xls
 *.zip
 *.log

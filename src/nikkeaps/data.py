@@ -58,16 +58,34 @@ def find_batches(roots):
     return sorted(batches, key=lambda path: (path.name, str(path)), reverse=True)
 
 
-def equipment_media(batch, role):
-    """Find each slot's evidence in just one matching role directory."""
+def role_folders(batch, role):
     if batch is None or not role:
-        return {}
+        return ()
     folders = []
     try:
         for path in batch.iterdir():
             prefix, separator, name = path.name.partition("-")
             if separator and prefix.isascii() and prefix.isdigit() and name == role and path.is_dir():
                 folders.append(path)
+    except OSError:
+        return ()
+    return tuple(folders)
+
+
+def character_progress(batch, role):
+    folders = role_folders(batch, role)
+    if len(folders) == 1:
+        try:
+            return read_object(folders[0] / "角色养成.json")
+        except (OSError, ValueError):
+            pass
+    return {}
+
+
+def equipment_media(batch, role):
+    """Find each slot's evidence in just one matching role directory."""
+    folders = role_folders(batch, role)
+    try:
         media = {}
         for slot in SLOTS:
             matches = []

@@ -8,9 +8,10 @@ import sys
 from uuid import uuid4
 
 from ..data import (
-    LABELS, SLOTS, WORKBOOK, absolute_path, batch_summary, equipment_media,
+    LABELS, SLOTS, WORKBOOK, absolute_path, batch_summary, character_progress, equipment_media,
     find_batches, read_object,
 )
+from ..media.character_icons import character_collectible_icon, character_skill_icons
 from ..media.equipment_icons import equipment_icons, match_equipment_icon
 from ..media.spine_assets import (
     BATTLE, POSE_NAMES, STANDING, asset_libraries, asset_pose, default_asset,
@@ -23,7 +24,7 @@ from ..paths import WORKBOOK_TEMPLATE, application_root
 from PySide6.QtCore import QEvent, QProcess, QSettings, QSignalBlocker, QSize, QTimer, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+    QApplication, QBoxLayout, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QGridLayout, QInputDialog, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
     QVBoxLayout, QWidget,
@@ -32,7 +33,7 @@ from PySide6.QtWidgets import (
 
 from .desktop_theme import follow_system
 
-PORTRAIT_SIZE = QSize(208, 352)
+PORTRAIT_SIZE = QSize(288, 424)
 EQUIPMENT_ICON_SIZE = QSize(60, 60)
 
 
@@ -306,7 +307,7 @@ class MainWindow(QMainWindow):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         details = QWidget(objectName="resultDetails")
         scroll.setWidget(details)
-        card_layout = QHBoxLayout(details)
+        card_layout = QVBoxLayout(details)
         card_layout.setContentsMargins(0, 0, 6, 0)
         card_layout.setSpacing(11)
         self.avatar = label()
@@ -314,12 +315,9 @@ class MainWindow(QMainWindow):
         self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.avatar.setAccessibleName("角色立绘")
         self.portrait_stack = QStackedWidget()
-        self.portrait_stack.setFixedSize(PORTRAIT_SIZE)
+        self.portrait_stack.setFixedHeight(PORTRAIT_SIZE.height())
+        self.portrait_stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.portrait_stack.addWidget(self.avatar)
-        card_layout.addWidget(self.portrait_stack, alignment=Qt.AlignmentFlag.AlignTop)
-        right = QVBoxLayout()
-        card_layout.addLayout(right, 1)
-        right.setSpacing(11)
         profile = QFrame(objectName="profile")
         profile.setAccessibleName("角色预览卡")
         profile_layout = QVBoxLayout(profile)
@@ -377,10 +375,57 @@ class MainWindow(QMainWindow):
         costume_row.addWidget(self.version_controls, 1)
         self.costume_controls.hide()
         profile_layout.addWidget(self.costume_controls)
-        right.addWidget(profile)
+        card_layout.addWidget(profile)
+
+        self.character_details = QWidget()
+        self.card_columns = QBoxLayout(QBoxLayout.Direction.LeftToRight, self.character_details)
+        self.card_columns.setContentsMargins(0, 0, 0, 0)
+        self.card_columns.setSpacing(11)
+        stage = QFrame(objectName="portraitStage")
+        stage_layout = QVBoxLayout(stage)
+        stage_layout.setContentsMargins(12, 12, 12, 12)
+        stage_layout.setSpacing(9)
+        collection = QHBoxLayout()
+        self.collectible_icon = QLabel()
+        self.collectible_icon.hide()
+        collection.addWidget(self.collectible_icon)
+        collection_text = QVBoxLayout()
+        collection_text.setSpacing(2)
+        self.collectible_name = label("收藏品", "cardCaption")
+        self.collectible_value = label("未采集", "muted")
+        collection_text.addWidget(self.collectible_name)
+        collection_text.addWidget(self.collectible_value)
+        collection.addLayout(collection_text, 1)
+        stage_layout.addLayout(collection)
+        stage_layout.addWidget(self.portrait_stack)
+        skills = QHBoxLayout()
+        skills.setSpacing(6)
+        self.skill_levels = {}
+        self.skill_icons = {}
+        for key, title in (("skill1", "技能 1"), ("skill2", "技能 2"), ("burst", "爆裂技能")):
+            badge = QFrame(objectName="skillBadge")
+            metric = QVBoxLayout(badge)
+            metric.setContentsMargins(6, 7, 6, 7)
+            metric.setSpacing(2)
+            caption = label(title, "cardCaption")
+            caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            icon = QLabel(objectName="skillIcon")
+            icon.setFixedSize(36, 36)
+            icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            icon.hide()
+            value = label("—", "cardMetric")
+            value.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            metric.addWidget(icon, alignment=Qt.AlignmentFlag.AlignHCenter)
+            metric.addWidget(caption)
+            metric.addWidget(value)
+            self.skill_levels[key] = value
+            self.skill_icons[key] = icon
+            skills.addWidget(badge, 1)
+        stage_layout.addLayout(skills)
+        self.card_columns.addWidget(stage, 4, Qt.AlignmentFlag.AlignTop)
 
         self.gear_area = QWidget()
-        grid = QGridLayout(self.gear_area)
+        grid = QVBoxLayout(self.gear_area)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(10)
         self.gear_fields = {}
@@ -388,46 +433,45 @@ class MainWindow(QMainWindow):
         self.gear_thumbnails = {}
         self.gear_icon_buttons = {}
         self.screenshots = {}
-        for index, (slot, title) in enumerate(SLOTS.items()):
+        for slot, title in SLOTS.items():
             panel = QFrame(objectName="gear")
-            content = QVBoxLayout(panel)
-            content.setContentsMargins(12, 10, 12, 10)
+            item_row = QHBoxLayout(panel)
+            item_row.setContentsMargins(10, 9, 10, 9)
+            item_row.setSpacing(9)
+            content = QVBoxLayout()
             content.setSpacing(6)
             header = QHBoxLayout()
-            heading = QVBoxLayout()
-            heading.setSpacing(4)
-            heading.addWidget(label(title, "gearTitle"))
+            header.addWidget(label(title, "gearTitle"))
             level = label("", "muted")
             level.setAccessibleName(f"{title}装备等级")
             level.hide()
-            heading.addWidget(level)
-            header.addLayout(heading, 1)
+            header.addWidget(level, 1)
             thumbnail = button("", lambda checked=False, slot=slot: self.open_equipment_image(slot))
             thumbnail.setObjectName("gearThumbnail")
             thumbnail.setIconSize(EQUIPMENT_ICON_SIZE)
             thumbnail.hide()
-            header.addWidget(thumbnail, alignment=Qt.AlignmentFlag.AlignTop)
-            content.addLayout(header)
+            item_row.addWidget(thumbnail, alignment=Qt.AlignmentFlag.AlignVCenter)
             values = QGridLayout()
             values.setContentsMargins(0, 0, 0, 0)
             values.setColumnStretch(0, 1)
             values.setHorizontalSpacing(8)
             values.setVerticalSpacing(4)
-            content.addLayout(values)
-            content.addStretch()
             choose_icon = button("图标…", lambda checked=False, slot=slot: self.choose_equipment_icon(slot))
+            choose_icon.setObjectName("gearIconChoice")
             choose_icon.setAccessibleName(f"选择{title}装备图标")
             choose_icon.hide()
-            content.addWidget(choose_icon, alignment=Qt.AlignmentFlag.AlignRight)
+            header.addWidget(choose_icon)
+            content.addLayout(header)
+            content.addLayout(values)
+            item_row.addLayout(content, 1)
             self.gear_fields[slot] = values
             self.gear_levels[slot] = level
             self.gear_thumbnails[slot] = thumbnail
             self.gear_icon_buttons[slot] = choose_icon
-            grid.addWidget(panel, index // 2, index % 2)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-        right.addWidget(self.gear_area)
-        right.addStretch()
+            grid.addWidget(panel)
+        self.card_columns.addWidget(self.gear_area, 5, Qt.AlignmentFlag.AlignTop)
+        card_layout.addWidget(self.character_details)
+        card_layout.addStretch()
         body.addWidget(scroll, 1)
         self.result_viewport = scroll.viewport()
         self.result_viewport.installEventFilter(self)
@@ -440,9 +484,10 @@ class MainWindow(QMainWindow):
 
     def eventFilter(self, watched, event):
         if watched is getattr(self, "result_viewport", None) and event.type() == QEvent.Type.Resize:
-            # Keep the selectors and equipment cards within the result viewport.
-            width = max(112, min(PORTRAIT_SIZE.width(), event.size().width() - 266))
-            self.portrait_stack.setFixedWidth(width)
+            narrow = event.size().width() < 560
+            self.card_columns.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
+            height = 340 if narrow else min(PORTRAIT_SIZE.height(), max(255, event.size().height() - 302))
+            self.portrait_stack.setFixedHeight(height)
         return super().eventFilter(watched, event)
 
     def navigate(self, index):
@@ -559,13 +604,15 @@ class MainWindow(QMainWindow):
         if name != self.portrait_role:
             self.portrait_role = name
             self.set_spine_pose(STANDING)
-        self.portrait_stack.setVisible(bool(name))
+        self.character_details.setVisible(bool(name))
         self.spine_pose.setVisible(bool(name))
         self.portrait_menu_button.setVisible(bool(name))
         self.portrait_note.clear()
         self.portrait_note.hide()
         self.gear_area.setVisible(bool(name))
         self.show_equipment_media(name, record)
+        if name:
+            self.show_character_progress(name)
         if not name:
             self.costume_controls.hide()
             self.stop_spine_preview()
@@ -592,6 +639,32 @@ class MainWindow(QMainWindow):
                     amount = label(text, "gearValue")
                     amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                     fields.addWidget(amount, index, 1)
+
+    def show_character_progress(self, name):
+        progress = character_progress(self.current_batch, name)
+        skills = progress.get("skills", {})
+        icons = character_skill_icons(self.root, name)
+        for key, widget in self.skill_levels.items():
+            level = skills.get(key) if isinstance(skills, dict) else None
+            widget.setText(f"Lv. {level}" if type(level) is int and 1 <= level <= 10 else "—")
+            path = icons.get(key)
+            picture = self.read_scaled_image(str(path), QSize(27, 27)) if path else QPixmap()
+            self.skill_icons[key].setPixmap(picture)
+            self.skill_icons[key].setVisible(not picture.isNull())
+        collectible = progress.get("collectible", {})
+        if not isinstance(collectible, dict):
+            collectible = {}
+        value = collectible.get("level")
+        name = collectible.get("name")
+        name = name if isinstance(name, str) else ""
+        rarity = collectible.get("rarity")
+        stage = f"第 {value} 阶段" if type(value) is int and value >= 0 else "未采集"
+        self.collectible_name.setText(name or "收藏品")
+        self.collectible_value.setText(f"{rarity} · {stage}" if rarity in ("R", "SR", "SSR") else stage)
+        path = character_collectible_icon(self.root, name)
+        picture = self.read_scaled_image(str(path), QSize(38, 38)) if path else QPixmap()
+        self.collectible_icon.setPixmap(picture)
+        self.collectible_icon.setVisible(not picture.isNull())
 
     def equipment_icon_key(self, name, slot):
         batch = sha256(str(self.current_batch).encode("utf-8")).hexdigest()
@@ -719,7 +792,9 @@ class MainWindow(QMainWindow):
             from ..media.portrait_preview import transparent_gray_matte
 
             picture = transparent_gray_matte(picture)
-        self.avatar.setPixmap(picture)
+        target = self.portrait_stack.size().boundedTo(PORTRAIT_SIZE)
+        self.avatar.setPixmap(picture.scaled(target, Qt.AspectRatioMode.KeepAspectRatio,
+                                             Qt.TransformationMode.SmoothTransformation))
 
     def change_portrait_background(self, transparent):
         self.portrait_settings.setValue("transparentGray", transparent)

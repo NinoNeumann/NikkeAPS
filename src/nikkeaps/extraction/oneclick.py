@@ -10,6 +10,8 @@ import numpy as np
 from PIL import Image
 from ..data import EQUIPMENT_PANEL_BOX
 from ..paths import OCR_RESOURCES, application_root
+from .character_progress import (COLLECTIBLE_BACK, COLLECTIBLE_ENTRY, COLLECTIBLE_PANEL,
+                                 EQUIPMENT_TAB, SKILL_PANEL, SKILL_TAB, read_collectible, read_skill_levels)
 from .identity_cache import POWER_BOX,IdentityMismatch
 from .nikke_extract import (Desktop,template,search_queries,norm,canonical_role,parse_rows,equipment_icon_crop,
                            atomic_json,export_book,DEFAULT_BOOK,SLOTS,SLOT_POINTS)
@@ -223,6 +225,60 @@ class FastDesktop(Desktop):
     def detail_frame(self):
         return self.wait_line((1548,520,1625,546),'装备',15)
 
+    def capture_skill_levels(self, folder):
+        opened = False
+        levels = {}
+        try:
+            self.detail_frame()
+            self.wait_line(SKILL_TAB, '技能', 2)
+            self.click(1515, 599)
+            opened = True
+            self.wait_line(SKILL_PANEL, '技能', 2)
+            # The panel title appears while the three skill badges are still entering.
+            time.sleep(.28)
+            first = self.wait_line(SKILL_PANEL, '技能', 2)
+            time.sleep(.12)
+            second = self.wait_line(SKILL_PANEL, '技能', 2)
+            levels = read_skill_levels(self.fast, first, second, self.args.confidence)
+            if levels:
+                second.crop((1488, 517, 1751, 717)).save(folder / '技能.png')
+        except (RuntimeError, ValueError) as error:
+            print(f'技能等级待核对: {error}', flush=True)
+        finally:
+            if opened:
+                try:
+                    self.wait_line(EQUIPMENT_TAB, '装备', 2)
+                    self.click(1515, 552)
+                    self.detail_frame()
+                except (RuntimeError, ValueError) as error:
+                    print(f'装备页恢复待核对: {error}', flush=True)
+        return levels
+
+    def capture_collectible(self, folder):
+        opened = False
+        record = {}
+        try:
+            self.wait_line(COLLECTIBLE_ENTRY, '收藏品', 1)
+            self.click(44, 193)
+            opened = True
+            first = self.wait_line(COLLECTIBLE_PANEL, '收藏品', 4)
+            time.sleep(.12)
+            second = self.wait_line(COLLECTIBLE_PANEL, '收藏品', 3)
+            record = read_collectible(self.fast, first, second, self.args.confidence)
+            if record:
+                second.crop((698, 104, 1101, 710)).save(folder / '收藏品.png')
+        except (RuntimeError, ValueError) as error:
+            print(f'收藏品等级待核对: {error}', flush=True)
+        finally:
+            if opened:
+                try:
+                    self.wait_line(COLLECTIBLE_BACK, '返回', 2)
+                    self.click(59, 750)
+                    self.detail_frame()
+                except (RuntimeError, ValueError) as error:
+                    print(f'角色页恢复待核对: {error}', flush=True)
+        return record
+
     def overview(self,folder):
         """Clear the search and keep only fully visible cards on this page."""
         self.wait_line((16,46,82,72),'妮姬')
@@ -392,6 +448,10 @@ class FastDesktop(Desktop):
         self.detail_white_reference=[float(np.median(reference[y:y+6,x:x+6]))
                                      for x,y in [(1740,300),(1720,250)]]
         self.click(*metas[-1]['close'])
+        skills = self.capture_skill_levels(folder)
+        collectible = self.capture_collectible(folder)
+        if skills or collectible:
+            atomic_json(folder / '角色养成.json', {'skills': skills, 'collectible': collectible})
         return record,timing
 
     def next_character(self):

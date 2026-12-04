@@ -22,6 +22,19 @@ try {
     $equipment = Get-ChildItem -Path 'outputs/game_assets/*/07_装备图标/装备图标_72张.zip' -File |
         Sort-Object FullName -Descending | Select-Object -First 1
     if ($equipment) { Copy-Item -LiteralPath $equipment.FullName -Destination $bundle }
+    $skills = Get-ChildItem -Path 'outputs/game_assets/*/01_收藏品与角色技能图标/技能1与技能2对应表.json' -File |
+        Sort-Object FullName -Descending | Select-Object -First 1
+    if ($skills) {
+        $relative = Join-Path $skills.Directory.Parent.Name $skills.Directory.Name
+        $skillLibrary = New-Item -ItemType Directory -Path (Join-Path (Join-Path $bundle 'outputs/game_assets') $relative) -Force
+        Copy-Item -LiteralPath $skills.FullName -Destination $skillLibrary.FullName
+        foreach ($folder in @('01_收藏品玩偶', '05_角色技能图标', '08_按角色_技能1与技能2')) {
+            $iconFolder = Join-Path $skills.Directory.FullName $folder
+            if (Test-Path -LiteralPath $iconFolder) {
+                Copy-Item -LiteralPath $iconFolder -Destination $skillLibrary.FullName -Recurse
+            }
+        }
+    }
     $zip = Join-Path $dist 'NikkeAPS-Windows-x64.zip'
     Compress-Archive -Path $bundle -DestinationPath $zip -Force
     Get-FileHash -LiteralPath $zip -Algorithm SHA256

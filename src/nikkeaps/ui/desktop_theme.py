@@ -39,10 +39,11 @@ def apply_theme(window, dark):
     QWidget { color: @WindowText; }
     QMainWindow, QDialog#equipmentIconPicker { background: @Window; }
     QFrame#sidebar { background: @AlternateBase; border-right: 1px solid @Divider; }
-    QFrame#panel, QFrame#profile, QFrame#gear {
+    QFrame#panel, QFrame#profile, QFrame#gear, QFrame#portraitStage {
         background: @Base; border: 1px solid @Divider; border-radius: 9px;
     }
-    QFrame#gear { min-height: 108px; }
+    QFrame#skillBadge { background: @AlternateBase; border: 1px solid @Divider; border-radius: 6px; }
+    QLabel#skillIcon { background: #56516B; border-radius: 7px; }
     QScrollArea#resultScroll, QWidget#resultDetails { background: @Window; }
     QScrollBar:vertical { background: @Window; width: 10px; margin: 0; }
     QScrollBar::handle:vertical { background: @Mid; min-height: 28px; border-radius: 4px; }
@@ -56,9 +57,9 @@ def apply_theme(window, dark):
     QLabel[role="heading"] { font-size: 17px; font-weight: 600; }
     QLabel[role="characterName"] { font-size: 22px; font-weight: 700; }
     QLabel[role="muted"] { color: @PlaceholderText; }
-    QLabel[role="gearTitle"] {
-        font-size: 14px; font-weight: 600; padding-bottom: 5px; border-bottom: 1px solid @Divider;
-    }
+    QLabel[role="gearTitle"] { font-size: 14px; font-weight: 600; }
+    QLabel[role="cardCaption"] { color: @PlaceholderText; font-weight: 600; }
+    QLabel[role="cardMetric"] { font-size: 16px; font-weight: 700; color: @AccentText; }
     QLabel[role="gearValue"] { font-weight: 600; color: @AccentText; }
     QPushButton, QLineEdit, QComboBox, QListWidget, QPlainTextEdit {
         border: 1px solid @Mid;
@@ -73,6 +74,7 @@ def apply_theme(window, dark):
         padding: 2px; min-height: 0; background: @AlternateBase; border: 1px solid @Divider;
     }
     QPushButton#gearThumbnail:hover, QPushButton#gearThumbnail:focus { border-color: @Highlight; }
+    QPushButton#gearIconChoice { padding: 3px 8px; min-height: 16px; }
     QPushButton:pressed { background: @Highlight; color: @HighlightedText; }
     QPushButton:focus, QLineEdit:focus, QComboBox:focus, QListWidget:focus,
     QPlainTextEdit:focus { border-color: @WindowText; }

@@ -11,7 +11,7 @@ from desktop_data import (
 
 
 from PySide6.QtCore import QProcess, QSettings, QSize, QTimer, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QImageReader, QPixmap
+from PySide6.QtGui import QDesktopServices, QImageReader, QMovie, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QGridLayout, QLabel, QLineEdit, QListWidget, QMainWindow, QMenu,
@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (
 
 
 from desktop_theme import follow_system
+
+PORTRAIT_SIZE = QSize(176, 300)
 
 
 def main():
@@ -83,6 +85,7 @@ class MainWindow(QMainWindow):
         self.current_batch = None
         self.records = {}
         self.portrait_settings = QSettings("NikkeAPS", "角色预览")
+        self.portrait_movie = None
         self.setWindowTitle("NikkeAPS")
         self.resize(1060, 730)
         self.setMinimumSize(790, 570)
@@ -276,19 +279,23 @@ class MainWindow(QMainWindow):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         details = QWidget(objectName="resultDetails")
         scroll.setWidget(details)
-        right = QVBoxLayout(details)
-        right.setContentsMargins(0, 0, 6, 0)
+        card_layout = QHBoxLayout(details)
+        card_layout.setContentsMargins(0, 0, 6, 0)
+        card_layout.setSpacing(11)
+        self.avatar = label()
+        self.avatar.setObjectName("avatar")
+        self.avatar.setFixedSize(PORTRAIT_SIZE)
+        self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.avatar.setAccessibleName("角色立绘")
+        card_layout.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignTop)
+        right = QVBoxLayout()
+        card_layout.addLayout(right, 1)
         right.setSpacing(11)
         profile = QFrame(objectName="profile")
         profile.setAccessibleName("角色预览卡")
         profile_row = QHBoxLayout(profile)
         profile_row.setContentsMargins(12, 12, 12, 12)
         profile_row.setSpacing(12)
-        self.avatar = label()
-        self.avatar.setObjectName("avatar")
-        self.avatar.setFixedSize(68, 68)
-        self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        profile_row.addWidget(self.avatar)
         profile_text = QVBoxLayout()
         profile_text.setSpacing(3)
         self.role_title = label("选择角色", "characterName")
@@ -298,10 +305,10 @@ class MainWindow(QMainWindow):
         profile_text.addWidget(self.role_summary)
         profile_text.addWidget(self.portrait_note)
         profile_row.addLayout(profile_text, 1)
-        self.portrait_menu_button = QPushButton("头像")
+        self.portrait_menu_button = QPushButton("立绘")
         menu = QMenu(self.portrait_menu_button)
-        menu.addAction("选择本地图片…", self.pick_portrait)
-        self.clear_portrait_action = menu.addAction("恢复默认头像", self.clear_portrait)
+        menu.addAction("选择 GIF 或图片…", self.pick_portrait)
+        self.clear_portrait_action = menu.addAction("移除立绘", self.clear_portrait)
         self.portrait_menu_button.setMenu(menu)
         profile_row.addWidget(self.portrait_menu_button, alignment=Qt.AlignmentFlag.AlignTop)
         right.addWidget(profile)
@@ -340,6 +347,8 @@ class MainWindow(QMainWindow):
 
     def navigate(self, index):
         self.pages.setCurrentIndex(index)
+        if index != 2:
+            self.stop_portrait_movie()
         if index in (0, 2):
             self.refresh_results()
 
@@ -441,6 +450,7 @@ class MainWindow(QMainWindow):
         self.portrait_note.hide()
         self.gear_area.setVisible(bool(name))
         if not name:
+            self.stop_portrait_movie()
             self.role_summary.clear()
             return
 
@@ -477,15 +487,37 @@ class MainWindow(QMainWindow):
             return QPixmap()
         size = reader.size()
         if size.isValid():
-            reader.setScaledSize(size.scaled(QSize(68, 68), Qt.AspectRatioMode.KeepAspectRatio))
+            reader.setScaledSize(size.scaled(PORTRAIT_SIZE, Qt.AspectRatioMode.KeepAspectRatio))
         picture = QPixmap.fromImage(reader.read())
         return picture.scaled(
-            QSize(68, 68), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            PORTRAIT_SIZE, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
         ) if not picture.isNull() else picture
 
+    def stop_portrait_movie(self):
+        if self.portrait_movie is None:
+            return
+        self.avatar.clear()
+        self.portrait_movie.stop()
+        self.portrait_movie.deleteLater()
+        self.portrait_movie = None
+
     def show_portrait(self, name):
+        self.stop_portrait_movie()
         path = self.portrait_settings.value(self.portrait_key(name), "", type=str)
         self.clear_portrait_action.setEnabled(bool(path))
+        if path and Path(path).suffix.lower() == ".gif" and self.pages.currentIndex() == 2:
+            movie = QMovie(path, parent=self)
+            reader = QImageReader(path)
+            size = reader.size()
+            if movie.isValid() and size.isValid():
+                movie.setScaledSize(size.scaled(PORTRAIT_SIZE, Qt.AspectRatioMode.KeepAspectRatio))
+                self.portrait_movie = movie
+                self.avatar.setMovie(movie)
+                # GIFs with a finite loop count should also stay animated in the preview.
+                movie.finished.connect(movie.start)
+                movie.start()
+                return
+            movie.deleteLater()
         picture = self.portrait_image(path) if path else QPixmap()
         if picture.isNull():
             self.avatar.setText(name[:1])
@@ -494,7 +526,9 @@ class MainWindow(QMainWindow):
 
     def pick_portrait(self):
         name = self.roles.currentItem().text()
-        path, _ = QFileDialog.getOpenFileName(self, "选择角色图片", "", "图片 (*.png *.jpg *.jpeg *.webp)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "选择角色立绘", "", "立绘 (*.gif *.png *.jpg *.jpeg *.webp)"
+        )
         if not path:
             return
         picture = self.portrait_image(path)

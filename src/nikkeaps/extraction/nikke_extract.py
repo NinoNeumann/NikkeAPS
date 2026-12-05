@@ -142,7 +142,7 @@ def atomic_json(path, data):
     temp.replace(path)
 
 
-def export_book(source, destination, records, overwrite=False):
+def export_book(source, destination, records, overwrite=False, *, supplemental=None, allow_partial=False):
     # Patch numeric cells in the original ZIP, preserving styles, validations,
     # drawings and unsupported native features. Never round-trip via openpyxl.
     wb, roles, allowed = template(source)
@@ -151,7 +151,7 @@ def export_book(source, destination, records, overwrite=False):
         name = canonical_role(recorded_name)
         if recorded_name != name and name in records:
             continue
-        if name not in roles or not all(s in record for s in SLOTS):
+        if name not in roles or (not allow_partial and not all(s in record for s in SLOTS)):
             continue
         for slot in SLOTS:
             for key, value in record[slot].items():
@@ -159,13 +159,15 @@ def export_book(source, destination, records, overwrite=False):
                     raise ValueError(f'记录含无效档位: {name}/{slot}/{key}/{value}')
         for sheet, row, col in roles[name]:
             for j, slot in enumerate(SLOTS):
+                if slot not in record:
+                    continue
                 for i, field in enumerate(FIELDS):
                     cell = wb[sheet].cell(row+i, col+j)
                     value = record[slot].get(field, 0) / 100
                     if cell.value is not None and cell.value != value and not overwrite:
                         raise ValueError(f'{sheet}!{cell.coordinate} 已有内容，拒绝覆盖')
                     changes[(sheet, cell.coordinate)] = value
-    if not changes:
+    if not changes and not supplemental:
         return 0
     if Path(source).resolve() == Path(destination).resolve():
         raise ValueError('输出必须为副本，不能与原表相同')
@@ -206,15 +208,26 @@ def export_book(source, destination, records, overwrite=False):
         if cp is None: cp = ET.SubElement(wr, q('calcPr'))
         cp.attrib.update({'calcMode':'autoNoTable','fullCalcOnLoad':'1','forceFullCalc':'1'})
         updates = {paths[s]:ET.tostring(root,encoding='utf-8',xml_declaration=True) for s,root in roots.items()}
+        if supplemental:
+            from .supplemental_sheet import HEADERS, append_sheet
+
+            sheet_name, new_parts = append_sheet(zin, wr, rels, supplemental)
+            updates.update(new_parts)
         updates['xl/workbook.xml'] = ET.tostring(wr,encoding='utf-8',xml_declaration=True)
         tmp = destination.with_suffix('.tmp.xlsx')
         with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED) as zout:
             for info in zin.infolist(): zout.writestr(info, updates.get(info.filename,zin.read(info.filename)))
+            for name in updates.keys() - set(zin.namelist()):
+                zout.writestr(name, updates[name])
         # Validate edited cells before replacing previous output.
         import openpyxl
         check = openpyxl.load_workbook(tmp, data_only=False)
         for (s,a),v in changes.items():
             if abs(check[s][a].value-v)>1e-10: raise ValueError(f'保存验证失败: {s}!{a}')
+        if supplemental:
+            rows = list(check[sheet_name].iter_rows(min_row=2, max_col=len(HEADERS), values_only=True))
+            if rows != list(supplemental):
+                raise ValueError(f'模板外角色工作表保存验证失败: {sheet_name}')
         tmp.replace(destination)
     return len(changes)
 
@@ -225,6 +238,20 @@ def openpyxl_col(addr):
     return n
 
 
+def make_reader(model_dir, threads):
+    import numpy as np
+    from rapidocr import RapidOCR
+    from .ocr_fast import FastEquipmentOCR
+
+    model_dir = str(Path(model_dir).resolve())
+    params = {f'{stage}.model_root_dir': model_dir for stage in ('Det', 'Cls', 'Rec')}
+    params.update({'EngineConfig.onnxruntime.intra_op_num_threads': threads,
+                   'EngineConfig.onnxruntime.inter_op_num_threads': 1})
+    engine = RapidOCR(params=params)
+    engine(np.full((48, 300, 3), 255, dtype=np.uint8), use_det=False, use_cls=False, use_rec=True)
+    return FastEquipmentOCR(engine, parse_rows)
+
+
 class Desktop:
     def __init__(self, args):
         if not hasattr(ctypes, 'windll'): raise RuntimeError('界面采集仅支持 Windows')
@@ -233,8 +260,6 @@ class Desktop:
         import pyautogui as pg
         import mss
         import numpy as np
-        from rapidocr import RapidOCR
-        from .ocr_fast import FastEquipmentOCR
         self.pg, self.np, self.sct = pg, np, mss.mss()
         pg.FAILSAFE, pg.PAUSE = True, .04
         self.u = ctypes.windll.user32
@@ -257,15 +282,8 @@ class Desktop:
         from .input_permissions import check_input_permissions
         check_input_permissions(self.u,self.hwnd)
         print('正在加载本地 OCR；首次可能下载模型。',flush=True)
-        model_dir = str(Path(args.models).resolve())
-        params={f'{stage}.model_root_dir': model_dir for stage in ('Det','Cls','Rec')}
-        params.update({'EngineConfig.onnxruntime.intra_op_num_threads':4,
-                       'EngineConfig.onnxruntime.inter_op_num_threads':1})
-        # Use installed, already-verified bundled models when present.
-        self.engine = RapidOCR(params=params)
-        self.fast = FastEquipmentOCR(self.engine,parse_rows)
-        # Warm up before acquiring foreground input.
-        self.engine(np.full((48,300,3),255,dtype=np.uint8),use_det=False,use_cls=False,use_rec=True)
+        self.fast = make_reader(args.models, 2 if getattr(args, 'all_owned', False) else 4)
+        self.engine = self.fast.engine
         print(f'{args.startup_delay}秒后开始。Esc 或鼠标移至屏幕左上角停止。',flush=True)
         time.sleep(args.startup_delay)
         if getattr(args,'autofocus',False):

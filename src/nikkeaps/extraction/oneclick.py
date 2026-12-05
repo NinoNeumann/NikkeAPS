@@ -11,7 +11,8 @@ from PIL import Image
 from ..data import EQUIPMENT_PANEL_BOX
 from ..paths import OCR_RESOURCES, application_root
 from .character_progress import (COLLECTIBLE_BACK, COLLECTIBLE_ENTRY, COLLECTIBLE_PANEL,
-                                 EQUIPMENT_TAB, SKILL_PANEL, SKILL_TAB, read_collectible, read_skill_levels)
+                                 EQUIPMENT_TAB, SKILL_PANEL, SKILL_TAB, empty_collectible_badge,
+                                 read_collectible, read_skill_levels)
 from .identity_cache import POWER_BOX,IdentityMismatch
 from .nikke_extract import (Desktop,template,search_queries,norm,canonical_role,parse_rows,equipment_icon_crop,
                            atomic_json,export_book,DEFAULT_BOOK,SLOTS,SLOT_POINTS)
@@ -60,12 +61,13 @@ class FastDesktop(Desktop):
         time.sleep(.018)
 
     def wait_line(self,box,word,timeout=8):
+        words = (word,) if isinstance(word, str) else word
         deadline=time.perf_counter()+timeout
         while True:
             img=self.shot()
             try:
                 text,score=self.fast.line(img,box)
-                if word in text and score>=.85: return img
+                if score >= .85 and any(marker in text for marker in words): return img
             except ValueError: pass
             if time.perf_counter()>deadline: raise RuntimeError(f'页面超时: {word}')
             time.sleep(.03)
@@ -226,8 +228,16 @@ class FastDesktop(Desktop):
         return self.wait_line((1548,520,1625,546),'装备',15)
 
     def capture_skill_levels(self, folder):
+        frames = self.capture_skill_frames()
+        if frames is None:
+            return {}
+        levels = read_skill_levels(self.fast, *frames, self.args.confidence)
+        if levels:
+            frames[1].crop((1488, 517, 1751, 717)).save(folder / '技能.png')
+        return levels
+
+    def capture_skill_frames(self):
         opened = False
-        levels = {}
         try:
             self.detail_frame()
             self.wait_line(SKILL_TAB, '技能', 2)
@@ -239,9 +249,7 @@ class FastDesktop(Desktop):
             first = self.wait_line(SKILL_PANEL, '技能', 2)
             time.sleep(.12)
             second = self.wait_line(SKILL_PANEL, '技能', 2)
-            levels = read_skill_levels(self.fast, first, second, self.args.confidence)
-            if levels:
-                second.crop((1488, 517, 1751, 717)).save(folder / '技能.png')
+            return first, second
         except (RuntimeError, ValueError) as error:
             print(f'技能等级待核对: {error}', flush=True)
         finally:
@@ -251,22 +259,38 @@ class FastDesktop(Desktop):
                     self.click(1515, 552)
                     self.detail_frame()
                 except (RuntimeError, ValueError) as error:
+                    if getattr(self.args, 'all_owned', False):
+                        raise RuntimeError('读取技能后无法确认已返回装备页') from error
                     print(f'装备页恢复待核对: {error}', flush=True)
-        return levels
 
     def capture_collectible(self, folder):
+        frames = self.capture_collectible_frames()
+        if frames is None:
+            return {}
+        if len(frames) == 1:
+            return {'state': 'not_equipped'}
+        record = read_collectible(self.fast, *frames, self.args.confidence)
+        if record:
+            frames[1].crop((698, 104, 1101, 710)).save(folder / '收藏品.png')
+        return record
+
+    def capture_collectible_frames(self):
         opened = False
-        record = {}
         try:
-            self.wait_line(COLLECTIBLE_ENTRY, '收藏品', 1)
+            labels = ('收藏品', '珍藏品')
+            entry = self.detail_frame()
+            if empty_collectible_badge(entry):
+                time.sleep(.08)
+                proof = self.shot()
+                if empty_collectible_badge(proof):
+                    return (proof,)
+            self.wait_line(COLLECTIBLE_ENTRY, labels, 1)
             self.click(44, 193)
             opened = True
-            first = self.wait_line(COLLECTIBLE_PANEL, '收藏品', 4)
+            first = self.wait_line(COLLECTIBLE_PANEL, labels, 4)
             time.sleep(.12)
-            second = self.wait_line(COLLECTIBLE_PANEL, '收藏品', 3)
-            record = read_collectible(self.fast, first, second, self.args.confidence)
-            if record:
-                second.crop((698, 104, 1101, 710)).save(folder / '收藏品.png')
+            second = self.wait_line(COLLECTIBLE_PANEL, labels, 3)
+            return first, second
         except (RuntimeError, ValueError) as error:
             print(f'收藏品等级待核对: {error}', flush=True)
         finally:
@@ -276,8 +300,9 @@ class FastDesktop(Desktop):
                     self.click(59, 750)
                     self.detail_frame()
                 except (RuntimeError, ValueError) as error:
+                    if getattr(self.args, 'all_owned', False):
+                        raise RuntimeError('读取收藏品后无法确认已返回角色页') from error
                     print(f'角色页恢复待核对: {error}', flush=True)
-        return record
 
     def overview(self,folder):
         """Clear the search and keep only fully visible cards on this page."""
@@ -364,12 +389,30 @@ class FastDesktop(Desktop):
                 raise RuntimeError(f'{SLOTS[index]} 弹窗未稳定: {last_error}')
             time.sleep(.008)
 
-    def confirm_pair(self,images,index,allowed):
-        first,meta1=self.fast.read(images[0],index,allowed,self.args.confidence)
-        second,meta2=self.fast.read(images[1],index,allowed,self.args.confidence)
+    def confirm_pair(self,images,index,allowed,reader=None):
+        reader = reader or self.fast
+        first,meta1=reader.read(images[0],index,allowed,self.args.confidence)
+        second,meta2=reader.read(images[1],index,allowed,self.args.confidence)
         if first!=second: raise ValueError('两帧词条不一致')
-        self.fast.confirm_equipment_level(images[0], images[1], meta1, meta2, self.args.confidence)
+        reader.confirm_equipment_level(images[0], images[1], meta1, meta2, self.args.confidence)
         return first,meta2
+
+    def close_captured_modal(self, point):
+        self.click(*point)
+        deadline = time.perf_counter() + 2
+        while True:
+            shot = self.shot() if self.args.full_capture else self.panel_shot()
+            for locate in (self.fast.locate, self.fast.locate_tier9, self.fast.locate_empty):
+                try:
+                    locate(shot)
+                    break
+                except ValueError:
+                    continue
+            else:
+                return
+            if time.perf_counter() > deadline:
+                raise RuntimeError('关闭装备弹窗超时')
+            time.sleep(.008)
 
     def collect(self,point,allowed,folder,expected_power=None,start_time=None,navigation='list_entry'):
         if point is not None:self.click(*point)
@@ -400,20 +443,7 @@ class FastDesktop(Desktop):
             jobs.append(self.pool.submit(self.confirm_pair,(a,b),i,allowed))
             events.append({'slot':slot,'open_at':opened-start,'captured_at':captured-start})
             if i!=3:
-                self.click(*close)
-                # Wait until the modal is actually gone before clicking the
-                # next slot. No fixed slow sleeps, no clicks through a modal.
-                until=time.perf_counter()+2
-                while True:
-                    shot=self.shot() if self.args.full_capture else self.panel_shot()
-                    try:self.fast.locate(shot)
-                    except ValueError:
-                        try:self.fast.locate_tier9(shot)
-                        except ValueError:
-                            try:self.fast.locate_empty(shot)
-                            except ValueError:break
-                    if time.perf_counter()>until: raise RuntimeError('关闭弹窗超时')
-                    time.sleep(.008)
+                self.close_captured_modal(close)
         record={}; metas=[]
         try:
             for i,job in enumerate(jobs):
@@ -473,6 +503,11 @@ def main():
     p=argparse.ArgumentParser(description='从大厅一键采集装备词条')
     p.add_argument('--workbook',default=DEFAULT_BOOK)
     p.add_argument('--targets',help='可选：限定测试角色，英文逗号分隔')
+    p.add_argument('--all-owned', action='store_true', help='按国服游戏列表顺序采集全部已拥有角色')
+    p.add_argument('--ocr-workers', type=int, choices=(1, 2, 3), default=1,
+                   help='全部导入在后台使用的并行识别工作数')
+    p.add_argument('--owned-limit', type=int, help=argparse.SUPPRESS)
+    p.add_argument('--owned-retry', type=Path, help='只采集指定全量批次中尚未确认的角色，结果生成新批次')
     p.add_argument('--out',default='runs')
     p.add_argument('--models',default='models')
     p.add_argument('--title',default='胜利女神：新的希望')
@@ -490,6 +525,12 @@ def main():
     p.add_argument('--modal-retry-interval',type=float,default=.65,
                    help='已确认详情页、无遮罩时的装备点击重试间隔（秒）')
     args=p.parse_args(); args.delay=0
+    if args.all_owned and (args.targets or args.roster_first or args.group_query or args.roster):
+        p.error('游戏内全部导入不能与模板指定角色或实验遍历选项同时使用')
+    if args.owned_limit is not None and (not args.all_owned or args.owned_limit < 1):
+        p.error('采集数量上限只用于全量模式诊断，且必须大于零')
+    if args.owned_retry is not None and (not args.all_owned or args.owned_limit is not None):
+        p.error('补采必须使用游戏内全量模式，且不能同时限制数量')
     if not .10<=args.modal_retry_interval<=1.0:p.error('重试间隔必须在0.10至1.0秒之间')
     if args.roster_first and args.group_query:p.error('列表优先与单个分组搜索不能同时使用')
     if args.check_startup:
@@ -509,6 +550,16 @@ def main():
     if any(n not in roles for n in selected): raise ValueError('名单含表格外角色')
     run=Path(args.out)/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     run.mkdir(parents=True); records={}; timing=[]; errors=[]; desk=None;fallback_started={}
+    if args.all_owned:
+        from .owned_batch import run_owned
+
+        desk = FastDesktop(args)
+        desk.allowed = allowed
+        try:
+            code, LAST_REPORT = run_owned(desk, wb, roles, allowed, run, wall_start)
+            return code
+        finally:
+            desk.pool.shutdown(wait=True, cancel_futures=True)
     io_pool=ThreadPoolExecutor(max_workers=1); exports=[]
     try:
         desk=FastDesktop(args)
@@ -643,4 +694,12 @@ def main():
     return 1 if errors else 0
 
 
-if __name__=='__main__': raise SystemExit(main())
+def cli():
+    from .desktop_worker import collector_lock
+
+    with collector_lock():
+        return main()
+
+
+if __name__ == '__main__':
+    raise SystemExit(cli())

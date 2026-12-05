@@ -46,7 +46,14 @@ try {
                 Copy-Item -LiteralPath $iconFolder -Destination $skillLibrary.FullName -Recurse
             }
         }
+        $treasureIcons = Join-Path $skills.Directory.FullName '02_角色珍藏品/小图标'
+        if (Test-Path -LiteralPath $treasureIcons -PathType Container) {
+            $treasureLibrary = New-Item -ItemType Directory -Path (Join-Path $skillLibrary.FullName '02_角色珍藏品') -Force
+            Copy-Item -LiteralPath $treasureIcons -Destination $treasureLibrary.FullName -Recurse
+        }
     }
+    & $python -c 'import sys; from pathlib import Path; from nikkeaps.extraction.roster_portraits import RosterPortraits, PACKED_LIBRARY; RosterPortraits(Path.cwd()).write_library(Path(sys.argv[1]) / PACKED_LIBRARY)' $bundle
+    if ($LASTEXITCODE -ne 0) { throw 'Roster portrait library export failed.' }
     $zip = Join-Path $dist 'NikkeAPS-Windows-x64.zip'
     Compress-Archive -Path $bundle -DestinationPath $zip -Force
     Get-FileHash -LiteralPath $zip -Algorithm SHA256

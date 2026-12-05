@@ -17,7 +17,7 @@ COLLECTIBLE_ART = {
 
 
 def _role_key(role):
-    return re.sub(r"[^\u4e00-\u9fffA-Za-z]", "", role).casefold()
+    return re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", role).casefold()
 
 
 @lru_cache(maxsize=4)
@@ -69,7 +69,9 @@ def character_skill_icons(root, role):
     return {}
 
 
-def character_collectible_icon(root, name):
+def character_collectible_icon(root, name, *, role="", rarity=None):
+    if rarity == "SSR":
+        return treasure_icon(root, role)
     filename = COLLECTIBLE_ART.get(_role_key(name))
     if filename:
         for base in preview_directories(root, "game_assets"):
@@ -78,4 +80,19 @@ def character_collectible_icon(root, name):
                 matches = tuple(library.rglob(filename))
                 if len(matches) == 1:
                     return matches[0]
+    return None
+
+
+def treasure_icon(root, role):
+    key = _role_key(role)
+    for base in preview_directories(root, "game_assets"):
+        libraries = sorted(base.glob(f"*/{ICON_LIBRARY}/02_角色珍藏品/小图标"), reverse=True)
+        for library in libraries:
+            matches = []
+            for path in library.glob("c*_*/si_favoriteitem_c*_00.png"):
+                role_id, _, character = path.parent.name.partition("_")
+                if _role_key(character) == key and path.stem == f"si_favoriteitem_{role_id}_00":
+                    matches.append(path)
+            if len(matches) == 1:
+                return matches[0]
     return None

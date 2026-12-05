@@ -204,11 +204,11 @@ class MainWindow(QMainWindow):
         self.workbook = QLineEdit(settings.get("--workbook", str(source)))
         self.output = QLineEdit(settings.get("--out", str(self.root / "runs")))
         self.target_mode = QComboBox()
-        self.target_mode.addItems(["全部角色", "指定角色"])
+        self.target_mode.addItems(["模板内全部角色", "指定角色", "游戏内全部已拥有角色"])
         self.targets = QLineEdit(settings.get("--targets", ""))
         self.targets.setPlaceholderText("例如：爱丽丝、红莲")
         self.target_mode.setCurrentIndex(int(bool(self.targets.text())))
-        self.targets.setEnabled(bool(self.target_mode.currentIndex()))
+        self.targets.setEnabled(self.target_mode.currentIndex() == 1)
         self.target_mode.currentIndexChanged.connect(lambda index: self.targets.setEnabled(index == 1))
         form.addRow("Excel 模板", self.path_field(self.workbook, self.pick_workbook, "Excel 模板"))
         form.addRow("输出目录", self.path_field(self.output, self.pick_output, "输出目录"))
@@ -217,7 +217,7 @@ class MainWindow(QMainWindow):
         self.target_mode.setAccessibleName("采集范围")
         self.targets.setAccessibleName("指定角色")
         page.addLayout(form)
-        page.addWidget(label("开始前请将游戏停在大厅。采集时游戏保持前台，按 Esc 可停止。"))
+        page.addWidget(label("开始前请将游戏停在大厅，游戏内全部导入也可从妮姬列表开始。采集时游戏保持前台，按 Esc 可停止。"))
         actions = QHBoxLayout()
         self.precheck = button("启动预检", lambda: self.start_job(check=True))
         self.start = button("开始提取", lambda: self.start_job(check=False), primary=True)
@@ -278,10 +278,14 @@ class MainWindow(QMainWindow):
         self.result_book = button("打开 Excel", lambda: open_path(
             self.current_batch / WORKBOOK if self.current_batch else None))
         self.result_folder = button("打开目录", lambda: open_path(self.current_batch))
+        self.result_retry = button("补采待核对角色", self.retry_owned)
+        self.result_retry.setToolTip("核对游戏名单后，只采集待补采顺位，结果保存为新批次。")
+        self.result_retry.setVisible(False)
         self.result_book.setObjectName("resultCommand")
         self.result_folder.setObjectName("resultCommand")
         toolbar.addWidget(self.result_book)
         toolbar.addWidget(self.result_folder)
+        toolbar.addWidget(self.result_retry)
         page.addLayout(toolbar)
         self.result_summary = label("", "muted")
         page.addWidget(self.result_summary)
@@ -637,6 +641,7 @@ class MainWindow(QMainWindow):
         self.current_batch = Path(selected) if selected else None
         self.result_folder.setEnabled(bool(selected))
         self.result_book.setEnabled(bool(selected) and (self.current_batch / WORKBOOK).is_file())
+        self.result_retry.setVisible(False)
         self.records = {}
         notes = []
         summary = "暂无提取结果。"
@@ -644,6 +649,8 @@ class MainWindow(QMainWindow):
             try:
                 self.records = read_object(self.current_batch / "records.json")
                 report = read_object(self.current_batch / "完成情况.json")
+                self.result_retry.setVisible(bool(report.get("待补采顺位")) and
+                                             (self.current_batch / "名单快照.npz").is_file())
                 summary = batch_summary(report, self.records)
                 missing = report.get("未采集", [])
                 if missing:
@@ -723,10 +730,10 @@ class MainWindow(QMainWindow):
                     amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                     fields.addWidget(amount, index, 1)
 
-    def show_character_progress(self, name):
-        progress = character_progress(self.current_batch, name)
+    def show_character_progress(self, role):
+        progress = character_progress(self.current_batch, role)
         skills = progress.get("skills", {})
-        icons = character_skill_icons(self.root, name)
+        icons = character_skill_icons(self.root, role)
         for key, widget in self.skill_levels.items():
             level = skills.get(key) if isinstance(skills, dict) else None
             widget.setText(f"Lv. {level}" if type(level) is int and 1 <= level <= 10 else "—")
@@ -741,10 +748,13 @@ class MainWindow(QMainWindow):
         name = collectible.get("name")
         name = name if isinstance(name, str) else ""
         rarity = collectible.get("rarity")
-        stage = f"第 {value} 阶段" if type(value) is int and value >= 0 else "未采集"
-        self.collectible_name.setText(name or "收藏品")
+        if collectible.get("state") == "not_equipped":
+            stage = "未装备"
+        else:
+            stage = f"第 {value} 阶段" if type(value) is int and value >= 0 else "未采集"
+        self.collectible_name.setText(name or ("珍藏品" if rarity == "SSR" else "收藏品"))
         self.collectible_value.setText(f"{rarity} · {stage}" if rarity in ("R", "SR", "SSR") else stage)
-        path = character_collectible_icon(self.root, name)
+        path = character_collectible_icon(self.root, name, role=role, rarity=rarity)
         picture = self.read_scaled_image(str(path), QSize(38, 38)) if path else QPixmap()
         self.collectible_icon.setPixmap(picture)
         self.collectible_icon.setVisible(not picture.isNull())
@@ -1099,12 +1109,30 @@ class MainWindow(QMainWindow):
         self.portrait_settings.remove(self.portrait_key(name))
         self.show_role(name)
 
-    def start_job(self, check):
+    def retry_owned(self):
+        if self.current_batch is None or self.process is not None:
+            return
+        try:
+            report = read_object(self.current_batch / "完成情况.json")
+            workbook = Path(report["模板"])
+            if not workbook.is_file():
+                raise ValueError("找不到这批采集使用的 Excel 模板。")
+            arguments = ["--all-owned", "--owned-retry", str(self.current_batch), "--workbook",
+                         str(workbook), "--out", str(self.current_batch.parent)]
+        except (OSError, ValueError, KeyError) as error:
+            self.status.setText(str(error))
+            self.navigation.setCurrentRow(1)
+            return
+        self.navigation.setCurrentRow(1)
+        self.start_job(check=False, arguments=arguments)
+
+    def start_job(self, check, arguments=None):
         if self.process is not None:
             return
         self.run_kind = "预检" if check else "提取"
         try:
-            arguments = ["--check-startup"] if check else self.collect_arguments()
+            if arguments is None:
+                arguments = ["--check-startup"] if check else self.collect_arguments()
             self.log_dir.mkdir(parents=True, exist_ok=True)
             self.job_path = self.log_dir / f"桌面-{uuid4().hex}.json"
             self.job_path.write_text(json.dumps({"arguments": arguments}, ensure_ascii=False),
@@ -1140,7 +1168,9 @@ class MainWindow(QMainWindow):
         if output.exists() and not output.is_dir():
             raise ValueError("输出路径必须为目录。")
         arguments = ["--workbook", str(workbook), "--out", str(output)]
-        if self.target_mode.currentIndex():
+        if self.target_mode.currentIndex() == 2:
+            arguments.append("--all-owned")
+        elif self.target_mode.currentIndex() == 1:
             targets = [name.strip() for name in self.targets.text().replace("、", ",").replace("，", ",").split(",")]
             if not all(targets):
                 raise ValueError("请输入角色名称，多个名称用逗号或顿号分隔。")
@@ -1189,7 +1219,7 @@ class MainWindow(QMainWindow):
             self.run_batch = Path(report["结果目录"]).resolve()
             self.run_folder.setEnabled(self.run_batch.is_dir())
             self.browse_run.setEnabled(self.run_batch.is_dir())
-            if report.get("已采集"):
+            if report.get("已采集") or report.get("已保存角色数"):
                 completed_batch = self.run_batch
             issues = report.get("待核对", [])
             stopped = any(str(item.get("error", "")).startswith("KeyboardInterrupt:") for item in issues)

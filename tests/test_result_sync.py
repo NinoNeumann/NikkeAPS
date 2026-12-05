@@ -4,9 +4,11 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from PySide6.QtCore import QProcess, QSettings
+from PySide6.QtTest import QSignalSpy
 from PySide6.QtWidgets import QApplication
 
 from nikkeaps.ui.desktop_app import MainWindow
+from nikkeaps.media.spine_assets import BATTLE, STANDING
 
 
 class ResultSyncTests(unittest.TestCase):
@@ -58,3 +60,15 @@ class ResultSyncTests(unittest.TestCase):
 
         self.assertEqual(self.window.current_batch, self.previous)
         self.assertEqual(self.window.search.text(), "历史角色")
+
+    def test_portrait_pose_switch_emits_only_for_a_new_user_selection(self):
+        switch = self.window.spine_pose
+        changes = QSignalSpy(switch.poseChanged)
+        switch.buttons[BATTLE].click()
+        switch.buttons[BATTLE].click()
+        self.assertEqual(switch.current_pose(), BATTLE)
+        self.assertEqual(changes.count(), 1)
+
+        self.window.set_spine_pose(STANDING)
+        self.assertEqual(switch.current_pose(), STANDING)
+        self.assertEqual(changes.count(), 1)

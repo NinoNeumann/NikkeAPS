@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 
 
 from .desktop_theme import follow_system
+from .portrait_controls import PortraitCombo, PortraitNameplate, PortraitPoseSwitch, portrait_control_icon
 
 PORTRAIT_SIZE = QSize(780, 960)
 EQUIPMENT_ICON_SIZE = QSize(42, 42)
@@ -89,14 +90,6 @@ def replace_choices(combo, entries, selection):
         combo.addItem(title, value)
     combo.setCurrentIndex(max(0, combo.findData(selection)))
     combo.blockSignals(blocked)
-
-
-def compact_combo(name):
-    combo = QComboBox()
-    combo.setAccessibleName(name)
-    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-    combo.setMinimumContentsLength(4)
-    return combo
 
 
 class MainWindow(QMainWindow):
@@ -340,23 +333,32 @@ class MainWindow(QMainWindow):
         self.portrait_layout.addWidget(self.portrait_stack)
         self.profile = profile = QFrame(objectName="profile")
         profile_layout = QVBoxLayout(profile)
-        profile_layout.setContentsMargins(9, 8, 9, 8)
-        profile_layout.setSpacing(5)
-        profile_row = QHBoxLayout()
-        profile_row.setSpacing(7)
-        profile_layout.addLayout(profile_row)
+        profile_layout.setContentsMargins(0, 0, 0, 0)
+        profile_layout.setSpacing(6)
+        nameplate = PortraitNameplate()
+        identity = QVBoxLayout(nameplate)
+        identity.setContentsMargins(23, 6, 11, 7)
+        identity.setSpacing(1)
         self.role_title = label("选择角色", "characterName")
-        self.role_summary = label("", "muted")
-        self.portrait_note = label("", "muted")
-        profile_row.addWidget(self.role_title, 1)
-        self.spine_pose = QComboBox()
-        self.spine_pose.setObjectName("portraitControl")
-        self.spine_pose.setAccessibleName("立绘姿态")
-        for pose, title in POSE_NAMES.items():
-            self.spine_pose.addItem(title, pose)
-        self.spine_pose.currentIndexChanged.connect(self.refresh_portrait)
-        profile_row.addWidget(self.spine_pose, alignment=Qt.AlignmentFlag.AlignTop)
-        self.portrait_menu_button = QPushButton("立绘", objectName="portraitMenu")
+        self.role_summary = label("", "characterSummary")
+        identity.addWidget(self.role_title)
+        identity.addWidget(self.role_summary)
+        profile_layout.addWidget(nameplate)
+        profile_row = QHBoxLayout()
+        profile_row.setSpacing(6)
+        profile_layout.addLayout(profile_row)
+        self.spine_pose = PortraitPoseSwitch(self.root)
+        self.spine_pose.poseChanged.connect(self.refresh_portrait)
+        profile_row.addWidget(self.spine_pose, 1)
+        self.portrait_menu_button = QPushButton(objectName="portraitMenu")
+        self.portrait_menu_button.setAccessibleName("立绘设置")
+        self.portrait_menu_button.setToolTip("立绘设置")
+        self.portrait_menu_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        icon = portrait_control_icon(self.root, "icn_viewmode.png", QSize(18, 18))
+        self.portrait_menu_button.setIcon(icon)
+        self.portrait_menu_button.setIconSize(QSize(18, 18))
+        if icon.isNull():
+            self.portrait_menu_button.setText("⋯")
         menu = QMenu(self.portrait_menu_button)
         menu.addAction("关联站立 Spine…", lambda: self.pick_spine_asset(STANDING))
         menu.addAction("关联战斗 Spine…", lambda: self.pick_spine_asset(BATTLE))
@@ -373,14 +375,13 @@ class MainWindow(QMainWindow):
         self.transparent_portrait.triggered.connect(self.change_portrait_background)
         self.clear_portrait_action = menu.addAction("移除静态封面", self.clear_portrait)
         self.portrait_menu_button.setMenu(menu)
-        profile_row.addWidget(self.portrait_menu_button, alignment=Qt.AlignmentFlag.AlignTop)
-        profile_layout.addWidget(self.role_summary)
+        profile_row.addWidget(self.portrait_menu_button, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self.portrait_note = label("", "portraitNotice")
         profile_layout.addWidget(self.portrait_note)
         self.costume_controls = QWidget()
         costume_row = QHBoxLayout(self.costume_controls)
         costume_row.setContentsMargins(0, 0, 0, 0)
-        self.spine_costume = compact_combo("装扮")
-        self.spine_costume.setObjectName("portraitControl")
+        self.spine_costume = PortraitCombo("装扮")
         self.spine_costume.currentIndexChanged.connect(self.change_standing_costume)
         costume_label = label("装扮")
         costume_label.setWordWrap(False)
@@ -389,8 +390,7 @@ class MainWindow(QMainWindow):
         self.version_controls = QWidget()
         version_row = QHBoxLayout(self.version_controls)
         version_row.setContentsMargins(0, 0, 0, 0)
-        self.spine_version = compact_combo("版本")
-        self.spine_version.setObjectName("portraitControl")
+        self.spine_version = PortraitCombo("版本")
         self.spine_version.currentIndexChanged.connect(self.change_standing_version)
         version_label = label("版本")
         version_label.setWordWrap(False)
@@ -892,9 +892,7 @@ class MainWindow(QMainWindow):
         self.portrait_note.setVisible(bool(text))
 
     def set_spine_pose(self, pose):
-        previous = self.spine_pose.blockSignals(True)
-        self.spine_pose.setCurrentIndex(self.spine_pose.findData(pose))
-        self.spine_pose.blockSignals(previous)
+        self.spine_pose.set_pose(pose)
 
     def refresh_portrait(self):
         if self.roles.currentItem():
@@ -973,7 +971,7 @@ class MainWindow(QMainWindow):
 
     def show_portrait(self, name):
         key = self.portrait_key(name)
-        pose = self.spine_pose.currentData()
+        pose = self.spine_pose.current_pose()
         linked = self.linked_spine(name, pose)
         self.standing_take = None
         if pose == STANDING:
@@ -1070,14 +1068,14 @@ class MainWindow(QMainWindow):
             return
         action, ok = QInputDialog.getItem(self, "Spine 动作", "循环播放", asset.animations, editable=False)
         if ok:
-            pose = self.spine_pose.currentData()
+            pose = self.spine_pose.current_pose()
             self.portrait_settings.setValue(self.spine_action_key(name, pose), action)
             self.show_portrait(name)
 
     def clear_spine_asset(self):
         name = self.roles.currentItem().text()
         key = self.portrait_key(name)
-        pose = self.spine_pose.currentData()
+        pose = self.spine_pose.current_pose()
         self.portrait_settings.setValue(f"Spine/角色/{pose}/{key}", "-")
         self.portrait_settings.remove(f"Spine/动作/{pose}/{key}")
         self.show_portrait(name)

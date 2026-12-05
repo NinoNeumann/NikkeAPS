@@ -43,6 +43,11 @@ def apply_theme(window, dark):
         GlassInset="rgba(210, 203, 255, 29)" if dark else "rgba(102, 89, 168, 20)",
         GlassHover="rgba(207, 198, 255, 125)" if dark else "rgba(112, 97, 190, 129)",
         CommandFill="#252733" if dark else "#FCFBFE",
+        PoseTrack="rgba(25, 31, 45, 224)" if dark else "rgba(255, 255, 255, 222)",
+        PoseInk="#C4D3EC" if dark else "#334463",
+        PoseRim="#4C5C77" if dark else "#CDD6E9",
+        PoseHover="#303C53" if dark else "#E4EDF9",
+        PoseAccent="#82D2F5" if dark else "#428AB9",
     )
     window.setPalette(theme_palette(dark))
     sheet = """
@@ -57,7 +62,7 @@ def apply_theme(window, dark):
                                    stop:0 @CanvasTop, stop:1 @CanvasBottom);
         border: 1px solid @Divider; border-radius: 14px;
     }
-    QFrame#profile, QFrame#collectibleBadge, QFrame#skillBadge {
+    QFrame#collectibleBadge, QFrame#skillBadge {
         background: @CardOverlay; border: 1px solid @Divider; border-radius: 9px;
     }
     QFrame#gear {
@@ -78,7 +83,9 @@ def apply_theme(window, dark):
     }
     QLabel[role="title"] { font-size: 26px; font-weight: 700; }
     QLabel[role="heading"] { font-size: 17px; font-weight: 600; }
-    QLabel[role="characterName"] { font-size: 22px; font-weight: 700; }
+    QLabel[role="characterName"] { font-size: 22px; font-weight: 700; color: #F6FAFF; }
+    QLabel[role="characterSummary"] { color: #CED9EA; }
+    QLabel[role="portraitNotice"] { background: @PoseTrack; color: @PoseInk; border-radius: 8px; padding: 5px 8px; }
     QLabel[role="muted"] { color: @PlaceholderText; }
     QLabel[role="gearTitle"] { font-size: 14px; font-weight: 600; }
     QLabel[role="gearLevel"] { color: @AccentText; background: @GlassInset; border-radius: 4px; padding: 0 5px; }
@@ -124,7 +131,26 @@ def apply_theme(window, dark):
         background: @CommandFill; border: 1px solid @Divider; border-radius: 7px;
     }
     QPushButton#resultCommand:hover, QComboBox#batchPicker:focus, QLineEdit#roleSearch:focus { border-color: @Highlight; }
-    QComboBox#portraitControl, QPushButton#portraitMenu { min-height: 24px; padding: 0 7px; }
+    QFrame#portraitPoseSwitch, QPushButton#portraitMenu, QComboBox#portraitControl {
+        background: @PoseTrack; color: @PoseInk; border: 1px solid @PoseRim; border-radius: 13px;
+    }
+    QPushButton#portraitPose {
+        color: @PoseInk; background: transparent; min-height: 24px;
+        border: 1px solid transparent; border-radius: 9px; padding: 0 6px; font-weight: 600;
+    }
+    QPushButton#portraitPose:hover, QPushButton#portraitMenu:hover { background: @PoseHover; }
+    QPushButton#portraitPose:checked {
+        color: #F6FAFF; border-color: @PoseAccent;
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #194869, stop:1 #233453);
+    }
+    QPushButton#portraitPose:focus, QPushButton#portraitMenu:focus, QComboBox#portraitControl:focus {
+        border-color: @PoseAccent;
+    }
+    QPushButton#portraitMenu { min-width: 33px; max-width: 33px; min-height: 31px; padding: 0; }
+    QPushButton#portraitMenu::menu-indicator { width: 0; }
+    QComboBox#portraitControl { min-height: 25px; padding: 0 6px; }
+    QComboBox#portraitControl::drop-down { width: 17px; border: none; }
+    QComboBox#portraitControl::down-arrow { width: 0; height: 0; }
     """
     for token in sorted(colors, key=len, reverse=True):
         sheet = sheet.replace(f"@{token}", colors[token])

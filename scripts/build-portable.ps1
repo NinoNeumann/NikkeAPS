@@ -22,6 +22,18 @@ try {
     $equipment = Get-ChildItem -Path 'outputs/game_assets/*/07_装备图标/装备图标_72张.zip' -File |
         Sort-Object FullName -Descending | Select-Object -First 1
     if ($equipment) { Copy-Item -LiteralPath $equipment.FullName -Destination $bundle }
+    $portraitAssets = Get-ChildItem -Path 'outputs/game_assets/*/05_通用图标/atlas_character_detail_res' -Directory |
+        Sort-Object FullName -Descending | Select-Object -First 1
+    if ($portraitAssets) {
+        $relative = Join-Path $portraitAssets.Parent.Parent.Name '05_通用图标/atlas_character_detail_res'
+        $portraitLibrary = New-Item -ItemType Directory -Path (Join-Path (Join-Path $bundle 'outputs/game_assets') $relative) -Force
+        foreach ($name in @('icn_stand.png', 'icn_battle.png', 'icn_viewmode.png')) {
+            $icon = Join-Path $portraitAssets.FullName $name
+            if (Test-Path -LiteralPath $icon -PathType Leaf) {
+                Copy-Item -LiteralPath $icon -Destination $portraitLibrary.FullName
+            }
+        }
+    }
     $skills = Get-ChildItem -Path 'outputs/game_assets/*/01_收藏品与角色技能图标/技能1与技能2对应表.json' -File |
         Sort-Object FullName -Descending | Select-Object -First 1
     if ($skills) {

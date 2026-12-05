@@ -101,6 +101,7 @@ def run_owned(desktop, workbook, template_roles, allowed, run, wall_start):
     artwork = ThreadPoolExecutor(max_workers=1, thread_name_prefix='roster-art')
     library = artwork.submit(RosterPortraits, application_root())
     errors, ordered, selected = [], {}, set()
+    unidentified = set()
     plan_complete = False
     total = 0
     stage = '确认游戏名单'
@@ -156,6 +157,14 @@ def run_owned(desktop, workbook, template_roles, allowed, run, wall_start):
                 detail.save(run / f'{number:03d}-身份待核对.png')
                 errors.append({'role': f'顺位 {number}', 'error': str(error)})
                 print(f'[{number}] 角色身份待核对：{error}', flush=True)
+                name = f'顺位 {number:03d}（身份待核对）'
+                ordered[number] = name
+                unidentified.add(name)
+                folder = run / f'{number:03d}-{name}'
+                folder.mkdir()
+                Image.fromarray(card.art).save(folder / '列表卡片.png')
+                pipeline.capture(number, name, folder, detail, started=started, navigation=navigation,
+                                 identity='顺位已确认，名称待核对')
             else:
                 ordered[number] = name
                 folder = run / f'{number:03d}-{name}'
@@ -187,7 +196,8 @@ def run_owned(desktop, workbook, template_roles, allowed, run, wall_start):
         except Exception as error:
             errors.append({'写表失败': str(error)})
 
-    complete = [name for name, record in pipeline.records.items() if all(slot in record for slot in SLOTS)]
+    complete = [name for name, record in pipeline.records.items()
+                if name not in unidentified and all(slot in record for slot in SLOTS)]
     issue_roles = {item.get('role') for item in pipeline.issues}
     pending = [i for i in sorted(selected) if ordered.get(i) not in complete or ordered.get(i) in issue_roles]
     missing = [ordered.get(i, f'顺位 {i}') for i in sorted(selected) if ordered.get(i) not in complete]
@@ -198,6 +208,7 @@ def run_owned(desktop, workbook, template_roles, allowed, run, wall_start):
         '本轮目标数': len(selected),
         '已采集': complete,
         '已保存角色数': len(pipeline.records),
+        '身份待核对角色数': len(unidentified),
         '未采集': missing,
         '待核对': errors,
         '待补采顺位': pending,

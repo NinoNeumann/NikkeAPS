@@ -115,7 +115,7 @@ class FastEquipmentOCR:
                 number,np_=self.line(image,(908+dx,cy-10,1004+dx,cy+11),4)
                 rows.append([{'text':label+number,'score':min(lp,np_),'x':795+dx,'y':cy}])
             result=self.parser(rows,allowed,confidence)
-        return result,{'slot':slot,'slot_score':slot_score,'anchor_score':score,
+        return result,{'kind':'overload','slot':slot,'slot_score':slot_score,'anchor_score':score,
                        'anchor':[x,y],'rows':rows,'seconds':time.perf_counter()-started,
                        'close':[1048+dx,sy-20]}
 

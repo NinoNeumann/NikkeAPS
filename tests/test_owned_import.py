@@ -82,6 +82,11 @@ class OwnedImportTests(unittest.TestCase):
             result = RosterPortraits(root).match(art[4:64, 4:53])
             self.assertEqual(result.character_id, "c225")
             self.assertGreater(result.margin, .15)
+            mixed = art[4:64, 4:53].copy()
+            mixed[34:] = other[38:64, 4:53]
+            face = RosterPortraits(root).match(mixed)
+            self.assertEqual(face.character_id, "c225")
+            self.assertTrue(face.face_only)
 
     def test_detail_arrow_checks_that_the_title_changed_to_the_next_role(self):
         roster = Mock()

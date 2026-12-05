@@ -27,7 +27,8 @@ def supplemental_row(index, name, equipment, metadata, progress):
         info = metadata.get(slot, {})
         lines = equipment.get(slot)
         state = ('待核对' if lines is None else
-                 {'unequipped': '未穿戴', 'tier9': '普通装备', 'overload': '改造装备'}.get(info.get('kind'), '已识别'))
+                 {'unequipped': '未穿戴', 'ordinary_tier9': '普通装备', 'overload': '改造装备'}.get(
+                     info.get('kind'), '已识别'))
         row.extend((info.get('equipment_level'), state))
         row.extend(lines.get(field) if lines is not None else None for field in FIELDS)
     return tuple(row)

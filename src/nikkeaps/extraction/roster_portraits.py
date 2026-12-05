@@ -125,7 +125,7 @@ class RosterPortraits:
         )[:2]
         margin = score - runner_up
         if not name:
-            return None
+            return self.match_face(query[:34])
         # Independently confirm the match in the upper and lower portions of
         # the same art at the winning scale and alignment.
         upper, lower = [
@@ -134,10 +134,22 @@ class RosterPortraits:
         ]
         if score >= .90 and margin >= .15 and min(upper, lower) >= .78:
             return PortraitMatch(role_id, name, asset, score, margin)
-        # Card overlays or a different lower-body crop can obscure the outfit.
-        # A face-only match requires a distinctive name fragment from the game
-        # before it can become an identity.
-        if score >= .55 and margin >= .075 and upper >= .90:
+        return self.match_face(query[:34])
+
+    def match_face(self, face):
+        # Keep face alignment independent of collars, weapons and lower-card overlays.
+        best = {}
+        for role_id, name, asset, art in self.references:
+            score = float(cv2.matchTemplate(art, face, cv2.TM_CCOEFF_NORMED).max())
+            if score > best.get(role_id, (0,))[0]:
+                best[role_id] = (score, name, asset)
+        if len(best) < 2:
+            return None
+        (role_id, (score, name, asset)), (_, (runner_up, *_)) = sorted(
+            best.items(), key=lambda item: item[1][0], reverse=True
+        )[:2]
+        margin = score - runner_up
+        if name and score >= .88 and margin >= .14:
             return PortraitMatch(role_id, name, asset, score, margin, face_only=True)
         return None
 

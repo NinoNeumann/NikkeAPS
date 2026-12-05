@@ -160,32 +160,36 @@ def run_owned(desktop, workbook, template_roles, allowed, run, wall_start):
                 if reading and match:
                     name = match.name
                 else:
-                    match = None
                     name, detail, name_evidence = roster.detail_name(detail)
                 if name in ordered.values():
                     raise ValueError(f'名称与已确认的角色重复：{name}')
             except ValueError as error:
                 detail.save(run / f'{number:03d}-身份待核对.png')
-                errors.append({'role': f'顺位 {number}', 'error': str(error)})
-                print(f'[{number}] 角色身份待核对：{error}', flush=True)
+                reason = str(error)
+                if match:
+                    reason += f'；头像第一候选：{match.name}（匹配分数 {match.score:.3f}）'
+                errors.append({'role': f'顺位 {number}', 'error': reason})
+                print(f'[{number}] 角色身份待核对：{reason}', flush=True)
                 name = f'顺位 {number:03d}（身份待核对）'
                 ordered[number] = name
                 unidentified.add(name)
                 folder = run / f'{number:03d}-{name}'
                 folder.mkdir()
                 Image.fromarray(card.art).save(folder / '列表卡片.png')
+                if match:
+                    atomic_json(folder / '头像候选.json', asdict(match))
                 pipeline.capture(number, name, folder, detail, started=started, navigation=navigation,
                                  identity='顺位已确认，名称待核对')
             else:
                 ordered[number] = name
                 folder = run / f'{number:03d}-{name}'
                 folder.mkdir()
-                if match:
+                if match and reading:
                     atomic_json(folder / '头像身份.json', {**asdict(match), '文字核对': reading})
                 if name_evidence is not None:
                     name_evidence.save(folder / '完整名牌.png')
                 pipeline.capture(number, name, folder, detail, started=started, navigation=navigation,
-                                 identity='头像与名牌' if match else '完整名牌')
+                                 identity='头像与名牌' if match and reading else '完整名牌')
                 previous_order, previous_name = number, name
     except (Exception, KeyboardInterrupt) as error:
         reason = f'{stage}：{type(error).__name__}: {error}'
@@ -245,6 +249,8 @@ def confirm_portrait_name(roster, detail, match, known_names, excluded=None):
         if not fragment or (excluded and fragment in clean_template_name(excluded)):
             continue
         if fragment != mapped and (len(fragment) < 2 or fragment not in mapped):
+            continue
+        if match.margin < 0 and fragment != mapped:
             continue
         # After an arrow click the previous and following roles can share a
         # base name. A clipped name has to distinguish the expected variant.

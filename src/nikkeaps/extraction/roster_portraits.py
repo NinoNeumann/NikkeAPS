@@ -20,6 +20,7 @@ class PortraitMatch:
     score: float
     margin: float
     face_only: bool = False
+    passes_threshold: bool = True
 
 
 CARD_ASSETS = '*/02_其他素材完整分类/01_角色静态图片/icons-char-mi(hd)/*/可用单图/mi_*.png'
@@ -115,16 +116,16 @@ class RosterPortraits:
         for role_id, name, asset, art in self.references:
             scores = cv2.matchTemplate(art, query, cv2.TM_CCOEFF_NORMED)
             _, score, _, (left, top) = cv2.minMaxLoc(scores)
-            if score > best.get(role_id, (0,))[0]:
+            if role_id not in best or score > best[role_id][0]:
                 matched = art[top:top + query.shape[0], left:left + query.shape[1]]
                 best[role_id] = (score, name, asset, matched)
         if len(best) < 2:
-            return None
+            return self.match_face(query[:34])
         (role_id, (score, name, asset, matched)), (_, (runner_up, *_)) = sorted(
             best.items(), key=lambda item: item[1][0], reverse=True
         )[:2]
         margin = score - runner_up
-        if not name:
+        if not name or score < .90 or margin < .15:
             return self.match_face(query[:34])
         # Independently confirm the match in the upper and lower portions of
         # the same art at the winning scale and alignment.
@@ -132,7 +133,7 @@ class RosterPortraits:
             float(cv2.matchTemplate(matched[start:end], query[start:end], cv2.TM_CCOEFF_NORMED)[0, 0])
             for start, end in ((0, 30), (30, 60))
         ]
-        if score >= .90 and margin >= .15 and min(upper, lower) >= .78:
+        if min(upper, lower) >= .78:
             return PortraitMatch(role_id, name, asset, score, margin)
         return self.match_face(query[:34])
 
@@ -141,17 +142,17 @@ class RosterPortraits:
         best = {}
         for role_id, name, asset, art in self.references:
             score = float(cv2.matchTemplate(art, face, cv2.TM_CCOEFF_NORMED).max())
-            if score > best.get(role_id, (0,))[0]:
+            if role_id not in best or score > best[role_id][0]:
                 best[role_id] = (score, name, asset)
-        if len(best) < 2:
+        ranked = sorted(best.items(), key=lambda item: (-item[1][0], item[0]))
+        named = next((item for item in ranked if item[1][1]), None)
+        if named is None:
             return None
-        (role_id, (score, name, asset)), (_, (runner_up, *_)) = sorted(
-            best.items(), key=lambda item: item[1][0], reverse=True
-        )[:2]
+        role_id, (score, name, asset) = named
+        runner_up = next((item[1][0] for item in ranked if item[0] != role_id), score)
         margin = score - runner_up
-        if name and score >= .88 and margin >= .14:
-            return PortraitMatch(role_id, name, asset, score, margin, face_only=True)
-        return None
+        return PortraitMatch(role_id, name, asset, score, margin, face_only=True,
+                             passes_threshold=score >= .88 and margin >= .14)
 
     def names(self):
         return {name for _, name, _, _ in self.references if name}

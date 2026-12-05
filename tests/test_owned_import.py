@@ -1,4 +1,5 @@
 import tempfile
+from dataclasses import replace
 from threading import Event
 import time
 from types import SimpleNamespace
@@ -102,6 +103,33 @@ class OwnedImportTests(unittest.TestCase):
         self.assertIsNone(confirm_portrait_name(roster, old, match, {"红莲暗影"}, excluded="红莲"))
         self.assertEqual(advance_in_detail(roster, match, None, {"红莲暗影"}, "红莲"), (updated, "暗影"))
         roster.open_next.assert_called_once()
+
+    def test_below_threshold_first_candidate_can_be_confirmed_with_distinctive_text(self):
+        library = RosterPortraits(Path(tempfile.gettempdir()) / "nikke-no-portrait-library")
+        image = np.zeros((60, 49), dtype=np.uint8)
+        library.references = [
+            ("c355", "安克：天真的女仆", "maid.png", image),
+            ("c355", "安克：天真的女仆", "maid-skin.png", image),
+            ("c351", "安克", "anchor.png", image),
+        ]
+        scores = iter((.62, .60, .55, .85, .83, .48))
+        with patch("nikkeaps.extraction.roster_portraits.cv2.matchTemplate",
+                   side_effect=lambda *args: np.array([[next(scores)]], dtype=np.float32)):
+            candidate = library.match(image)
+        self.assertEqual(candidate.character_id, "c355")
+        self.assertFalse(candidate.passes_threshold)
+        self.assertGreater(candidate.margin, .14)
+
+        roster = Mock()
+        names = {"安克", "安克天真的女仆"}
+        roster.read_name.return_value = "安克"
+        self.assertIsNone(confirm_portrait_name(roster, object(), candidate, names))
+        roster.read_name.return_value = "安克：天"
+        self.assertEqual(confirm_portrait_name(roster, object(), candidate, names), "安克：天")
+        unnamed_ahead = replace(candidate, margin=-.03)
+        self.assertIsNone(confirm_portrait_name(roster, object(), unnamed_ahead, names))
+        roster.read_name.return_value = "安克：天真的女仆"
+        self.assertEqual(confirm_portrait_name(roster, object(), unnamed_ahead, names), "安克：天真的女仆")
 
     def test_game_can_capture_the_next_role_while_ocr_is_busy(self):
         desktop = Mock()

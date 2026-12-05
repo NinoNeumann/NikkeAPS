@@ -36,6 +36,7 @@ window.setGearBackdrops = rectangles => {
         return element;
     }));
 };
+window.setGearBackdrops(selected.gearBackdrops);
 window.previewStatus = "loading";
 const config = {
     binaryUrl: "model.skel",
@@ -136,7 +137,11 @@ class SpinePreview(QWebEngineView):
         if self.loaded == key:
             return
         prefix = f"/{uuid4().hex}/"
-        settings = json.dumps({"pma": asset.premultiplied_alpha, "animation": animation}).replace("<", "\\u003c")
+        settings = json.dumps({
+            "pma": asset.premultiplied_alpha,
+            "animation": animation,
+            "gearBackdrops": self.gear_backdrops,
+        }).replace("<", "\\u003c")
         page = PAGE.replace("CONFIG", settings, 1).encode("utf-8")
         script, style = runtime
         files = {

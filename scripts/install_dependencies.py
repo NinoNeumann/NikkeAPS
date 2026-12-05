@@ -38,7 +38,7 @@ def main():
             run([str(python),'-m','pip','install','--disable-pip-version-check',
                  '--editable',str(root)])
             print('[3/3] 检查依赖并准备配置',flush=True)
-            run([str(python),'-c','import nikkeaps,rapidocr,onnxruntime,mss,pyautogui,PIL,numpy,openpyxl,lxml,cv2,pyperclip; from PySide6 import QtWidgets, QtWebEngineWidgets; print("Dependency imports OK")'])
+            run([str(python),'-c','import nikkeaps,rapidocr,onnxruntime,mss,pyautogui,PIL,numpy,openpyxl,lxml,cv2,pyperclip; from PySide6 import QtWidgets, QtWebEngineWidgets; from qfluentwidgets import FluentWindow; print("Dependency imports OK")'])
             settings=root/'启动设置.json'
             if not settings.exists():shutil.copyfile(root/'启动设置示例.json',settings)
             print('Setup completed. 请编辑启动设置.json，再按README启动。',flush=True)

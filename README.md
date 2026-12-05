@@ -112,7 +112,8 @@ $env:NIKKE_WORKBOOK = "D:/资料/练度模板.xlsx"
 NikkeAPS/
 ├── pyproject.toml
 ├── src/nikkeaps/
-│   ├── ui/              # Qt 页面和主题
+│   ├── ui/              # QFluentWidgets 主窗口、主题和角色卡
+│   │   └── pages/       # 首页、练度提取、我的 NIKKE
 │   ├── extraction/      # 采集、OCR 和 Excel 导出
 │   ├── media/           # Spine、立绘和装备图库
 │   └── resources/ocr/   # 随应用分发的 OCR 模板
@@ -140,3 +141,5 @@ NikkeAPS/
 ```
 
 构建输出为 `outputs/portable/NikkeAPS-Windows-x64.zip`，构建脚本会输出 SHA-256。功能开发在 `dev` 提交和同步，验收后再通过 PR 合入发布分支 `main`。GitHub Release 承载便携 ZIP。
+
+本地验证时可用 `.\build-portable.ps1 -OutputDirectory outputs/portable-fluent` 将新版写入独立目录。

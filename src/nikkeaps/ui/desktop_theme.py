@@ -1,6 +1,7 @@
-"""Shared Qt palette derived from the UI UX Pro Max design review."""
-from PySide6.QtCore import Qt, QTimer
+"""Follow the system scheme in Fluent controls and the character card."""
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
+from qfluentwidgets import Theme, setTheme
 
 
 LIGHT = {
@@ -27,11 +28,10 @@ def theme_palette(dark):
     return palette
 
 
-def apply_theme(window, dark):
+def apply_card_theme(card, dark):
     colors = dict(DARK if dark else LIGHT)
     colors.update(
         Divider="#353640" if dark else "#DFE0E9",
-        Selection="#332C4E" if dark else "#EAE7FA",
         AccentText="#D4CBFF" if dark else "#463A9E",
         CanvasTop="#35334A" if dark else "#FCFBFF",
         CanvasBottom="#1D1E29" if dark else "#E6E7F4",
@@ -42,21 +42,16 @@ def apply_theme(window, dark):
         GlassRim="rgba(130, 120, 182, 96)" if dark else "rgba(108, 100, 160, 69)",
         GlassInset="rgba(210, 203, 255, 29)" if dark else "rgba(102, 89, 168, 20)",
         GlassHover="rgba(207, 198, 255, 125)" if dark else "rgba(112, 97, 190, 129)",
-        CommandFill="#252733" if dark else "#FCFBFE",
         PoseTrack="rgba(25, 31, 45, 224)" if dark else "rgba(255, 255, 255, 222)",
         PoseInk="#C4D3EC" if dark else "#334463",
         PoseRim="#4C5C77" if dark else "#CDD6E9",
         PoseHover="#303C53" if dark else "#E4EDF9",
         PoseAccent="#82D2F5" if dark else "#428AB9",
     )
-    window.setPalette(theme_palette(dark))
+    card.setPalette(theme_palette(dark))
     sheet = """
     QWidget { color: @WindowText; }
-    QMainWindow, QDialog#equipmentIconPicker { background: @Window; }
-    QFrame#sidebar { background: @AlternateBase; border-right: 1px solid @Divider; }
-    QFrame#panel {
-        background: @Base; border: 1px solid @Divider; border-radius: 9px;
-    }
+    QDialog#equipmentIconPicker { background: @Window; }
     QFrame#characterCanvas {
         background: qradialgradient(cx:0.37, cy:0.31, radius:0.85, fx:0.37, fy:0.31,
                                    stop:0 @CanvasTop, stop:1 @CanvasBottom);
@@ -72,17 +67,10 @@ def apply_theme(window, dark):
     QFrame#gear:hover { border-color: @GlassHover; }
     QFrame#gear QLabel { font-size: 12px; }
     QLabel#skillIcon { background: #56516B; border-radius: 7px; }
-    QScrollArea#resultScroll, QWidget#resultDetails { background: @Window; }
-    QScrollBar:vertical { background: @Window; width: 10px; margin: 0; }
-    QScrollBar::handle:vertical { background: @Mid; min-height: 28px; border-radius: 4px; }
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: @Window; }
     QLabel#avatar {
         background: transparent; color: @AccentText;
         font-size: 24px; font-weight: 700;
     }
-    QLabel[role="title"] { font-size: 26px; font-weight: 700; }
-    QLabel[role="heading"] { font-size: 17px; font-weight: 600; }
     QLabel[role="characterName"] { font-size: 22px; font-weight: 700; color: #F6FAFF; }
     QLabel[role="characterSummary"] { color: #CED9EA; }
     QLabel[role="portraitNotice"] { background: @PoseTrack; color: @PoseInk; border-radius: 8px; padding: 5px 8px; }
@@ -93,7 +81,7 @@ def apply_theme(window, dark):
     QLabel[role="cardCaption"] { color: @PlaceholderText; font-weight: 600; }
     QLabel[role="cardMetric"] { font-size: 13px; font-weight: 700; color: @AccentText; }
     QLabel[role="gearValue"] { font-weight: 600; color: @AccentText; }
-    QPushButton, QLineEdit, QComboBox, QListWidget, QPlainTextEdit {
+    QPushButton, QComboBox, QListWidget {
         border: 1px solid @Mid;
         border-radius: 6px;
         background: @Base;
@@ -109,8 +97,7 @@ def apply_theme(window, dark):
     QPushButton#gearIconChoice { padding: 0; min-height: 17px; min-width: 22px; background: @GlassInset; border-color: transparent; }
     QPushButton#gearIconChoice:hover { border-color: @GlassHover; }
     QPushButton:pressed { background: @Highlight; color: @HighlightedText; }
-    QPushButton:focus, QLineEdit:focus, QComboBox:focus, QListWidget:focus,
-    QPlainTextEdit:focus { border-color: @WindowText; }
+    QPushButton:focus, QComboBox:focus, QListWidget:focus { border-color: @WindowText; }
     QPushButton[primary="true"]:enabled {
         background: @Highlight; color: @HighlightedText; border-color: @Highlight;
     }
@@ -118,19 +105,9 @@ def apply_theme(window, dark):
         border-color: @WindowText;
     }
     QPushButton[primary="true"]:pressed { background: @Base; color: @WindowText; }
-    QPushButton:disabled, QLineEdit:disabled { background: @AlternateBase; color: @PlaceholderText; }
-    QListWidget#navigation, QListWidget#roster { border-color: transparent; background: transparent; }
-    QListWidget#navigation:focus, QListWidget#roster:focus { border-color: @Mid; }
-    QListWidget::item { padding: 7px 9px; border-radius: 4px; }
-    QListWidget::item:!selected:hover { background: @AlternateBase; }
-    QListWidget::item:selected { background: @Selection; color: @AccentText; }
-    QListWidget#navigation::item:selected, QListWidget#roster::item:selected { border-left: 3px solid @Highlight; }
-    QListWidget#equipmentIconChoices::item { padding: 3px; }
-    QLineEdit, QComboBox { min-height: 30px; padding: 0 8px; }
-    QComboBox#batchPicker, QLineEdit#roleSearch, QPushButton#resultCommand {
-        background: @CommandFill; border: 1px solid @Divider; border-radius: 7px;
-    }
-    QPushButton#resultCommand:hover, QComboBox#batchPicker:focus, QLineEdit#roleSearch:focus { border-color: @Highlight; }
+    QPushButton:disabled { background: @AlternateBase; color: @PlaceholderText; }
+    QListWidget::item { padding: 3px; border-radius: 4px; }
+    QListWidget::item:selected { background: @Highlight; color: @HighlightedText; }
     QFrame#portraitPoseSwitch, QPushButton#portraitMenu, QComboBox#portraitControl {
         background: @PoseTrack; color: @PoseInk; border: 1px solid @PoseRim; border-radius: 13px;
     }
@@ -154,16 +131,10 @@ def apply_theme(window, dark):
     """
     for token in sorted(colors, key=len, reverse=True):
         sheet = sheet.replace(f"@{token}", colors[token])
-    window.setStyleSheet(sheet)
+    card.setStyleSheet(sheet)
 
 
-def follow_system(app, window):
-    hints = app.styleHints()
-
-    def apply():
-        dark = hints.colorScheme() == Qt.ColorScheme.Dark
-        app.setPalette(theme_palette(dark))
-        apply_theme(window, dark)
-
-    hints.colorSchemeChanged.connect(lambda _: QTimer.singleShot(0, apply))
-    apply()
+def apply_system_theme(scheme, card):
+    dark = scheme == Qt.ColorScheme.Dark
+    setTheme(Theme.DARK if dark else Theme.LIGHT)
+    apply_card_theme(card, dark)

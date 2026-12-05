@@ -1,10 +1,12 @@
+param([string]$OutputDirectory = 'outputs\portable')
+
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $python = Join-Path $repo '.venv\Scripts\python.exe'
 & $python -c 'import struct, sys; sys.exit(0 if sys.platform == "win32" and struct.calcsize("P") == 8 else 1)'
 if ($LASTEXITCODE -ne 0) { throw 'A Windows x64 virtual environment is required.' }
 $buildRoot = Join-Path $repo 'outputs\portable-build'
-$dist = Join-Path $repo 'outputs\portable'
+$dist = [IO.Path]::GetFullPath($OutputDirectory, $repo)
 New-Item -ItemType Directory -Force -Path $buildRoot, $dist | Out-Null
 Push-Location $repo
 try {
@@ -12,7 +14,7 @@ try {
         --distpath $dist --workpath (Join-Path $buildRoot 'work') --specpath $buildRoot `
         --paths (Join-Path $repo 'src') `
         --add-data ((Join-Path $repo 'src/nikkeaps/resources') + ':nikkeaps/resources') `
-        --collect-data rapidocr desktop_app.py
+        --collect-data rapidocr --collect-data qfluentwidgets desktop_app.py
     if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed.' }
 
     $bundle = Join-Path $dist 'NikkeAPS'

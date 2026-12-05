@@ -24,7 +24,7 @@ from ..paths import WORKBOOK_TEMPLATE, application_root
 from PySide6.QtCore import QEvent, QProcess, QSettings, QSignalBlocker, QSize, QTimer, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QBoxLayout, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+    QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QGridLayout, QInputDialog, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
     QVBoxLayout, QWidget,
@@ -33,8 +33,8 @@ from PySide6.QtWidgets import (
 
 from .desktop_theme import follow_system
 
-PORTRAIT_SIZE = QSize(288, 424)
-EQUIPMENT_ICON_SIZE = QSize(60, 60)
+PORTRAIT_SIZE = QSize(780, 960)
+EQUIPMENT_ICON_SIZE = QSize(42, 42)
 
 
 def main():
@@ -114,6 +114,7 @@ class MainWindow(QMainWindow):
         self.current_spine = None
         self.portrait_role = ""
         self.standing_take = None
+        self.static_portrait = QPixmap()
         self.setWindowTitle("NikkeAPS")
         self.resize(1060, 730)
         self.setMinimumSize(790, 570)
@@ -309,38 +310,46 @@ class MainWindow(QMainWindow):
         scroll.setWidget(details)
         card_layout = QVBoxLayout(details)
         card_layout.setContentsMargins(0, 0, 6, 0)
-        card_layout.setSpacing(11)
+        self.character_canvas = QFrame(objectName="characterCanvas")
+        self.character_canvas.setAccessibleName("角色预览卡")
+        card_layout.addWidget(self.character_canvas, 1)
+        self.card_grid = QGridLayout(self.character_canvas)
+        self.card_grid.setContentsMargins(13, 13, 13, 13)
+        self.card_grid.setSpacing(8)
+        self.card_grid.setColumnStretch(0, 1)
+        self.card_grid.setRowStretch(1, 1)
+        self.portrait_surface = QWidget()
+        self.portrait_surface.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.portrait_layout = QHBoxLayout(self.portrait_surface)
+        self.portrait_layout.setContentsMargins(0, 0, 0, 0)
         self.avatar = label()
         self.avatar.setObjectName("avatar")
         self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.avatar.setAccessibleName("角色立绘")
         self.portrait_stack = QStackedWidget()
-        self.portrait_stack.setFixedHeight(PORTRAIT_SIZE.height())
-        self.portrait_stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.portrait_stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.portrait_stack.addWidget(self.avatar)
-        profile = QFrame(objectName="profile")
-        profile.setAccessibleName("角色预览卡")
+        self.portrait_stack.installEventFilter(self)
+        self.portrait_layout.addWidget(self.portrait_stack)
+        self.profile = profile = QFrame(objectName="profile")
         profile_layout = QVBoxLayout(profile)
-        profile_layout.setContentsMargins(12, 12, 12, 12)
+        profile_layout.setContentsMargins(9, 8, 9, 8)
+        profile_layout.setSpacing(5)
         profile_row = QHBoxLayout()
-        profile_row.setSpacing(12)
+        profile_row.setSpacing(7)
         profile_layout.addLayout(profile_row)
-        profile_text = QVBoxLayout()
-        profile_text.setSpacing(3)
         self.role_title = label("选择角色", "characterName")
         self.role_summary = label("", "muted")
         self.portrait_note = label("", "muted")
-        profile_text.addWidget(self.role_title)
-        profile_text.addWidget(self.role_summary)
-        profile_text.addWidget(self.portrait_note)
-        profile_row.addLayout(profile_text, 1)
+        profile_row.addWidget(self.role_title, 1)
         self.spine_pose = QComboBox()
+        self.spine_pose.setObjectName("portraitControl")
         self.spine_pose.setAccessibleName("立绘姿态")
         for pose, title in POSE_NAMES.items():
             self.spine_pose.addItem(title, pose)
         self.spine_pose.currentIndexChanged.connect(self.refresh_portrait)
         profile_row.addWidget(self.spine_pose, alignment=Qt.AlignmentFlag.AlignTop)
-        self.portrait_menu_button = QPushButton("立绘")
+        self.portrait_menu_button = QPushButton("立绘", objectName="portraitMenu")
         menu = QMenu(self.portrait_menu_button)
         menu.addAction("关联站立 Spine…", lambda: self.pick_spine_asset(STANDING))
         menu.addAction("关联战斗 Spine…", lambda: self.pick_spine_asset(BATTLE))
@@ -358,34 +367,35 @@ class MainWindow(QMainWindow):
         self.clear_portrait_action = menu.addAction("移除静态封面", self.clear_portrait)
         self.portrait_menu_button.setMenu(menu)
         profile_row.addWidget(self.portrait_menu_button, alignment=Qt.AlignmentFlag.AlignTop)
+        profile_layout.addWidget(self.role_summary)
+        profile_layout.addWidget(self.portrait_note)
         self.costume_controls = QWidget()
         costume_row = QHBoxLayout(self.costume_controls)
         costume_row.setContentsMargins(0, 0, 0, 0)
         self.spine_costume = compact_combo("装扮")
+        self.spine_costume.setObjectName("portraitControl")
         self.spine_costume.currentIndexChanged.connect(self.change_standing_costume)
-        costume_row.addWidget(label("装扮"))
+        costume_label = label("装扮")
+        costume_label.setWordWrap(False)
+        costume_row.addWidget(costume_label)
         costume_row.addWidget(self.spine_costume, 1)
         self.version_controls = QWidget()
         version_row = QHBoxLayout(self.version_controls)
         version_row.setContentsMargins(0, 0, 0, 0)
         self.spine_version = compact_combo("版本")
+        self.spine_version.setObjectName("portraitControl")
         self.spine_version.currentIndexChanged.connect(self.change_standing_version)
-        version_row.addWidget(label("版本"))
+        version_label = label("版本")
+        version_label.setWordWrap(False)
+        version_row.addWidget(version_label)
         version_row.addWidget(self.spine_version, 1)
         costume_row.addWidget(self.version_controls, 1)
         self.costume_controls.hide()
         profile_layout.addWidget(self.costume_controls)
-        card_layout.addWidget(profile)
-
-        self.character_details = QWidget()
-        self.card_columns = QBoxLayout(QBoxLayout.Direction.LeftToRight, self.character_details)
-        self.card_columns.setContentsMargins(0, 0, 0, 0)
-        self.card_columns.setSpacing(11)
-        stage = QFrame(objectName="portraitStage")
-        stage_layout = QVBoxLayout(stage)
-        stage_layout.setContentsMargins(12, 12, 12, 12)
-        stage_layout.setSpacing(9)
-        collection = QHBoxLayout()
+        self.collection = QFrame(objectName="collectibleBadge")
+        collection = QHBoxLayout(self.collection)
+        collection.setContentsMargins(7, 5, 8, 5)
+        collection.setSpacing(5)
         self.collectible_icon = QLabel()
         self.collectible_icon.hide()
         collection.addWidget(self.collectible_icon)
@@ -396,38 +406,37 @@ class MainWindow(QMainWindow):
         collection_text.addWidget(self.collectible_name)
         collection_text.addWidget(self.collectible_value)
         collection.addLayout(collection_text, 1)
-        stage_layout.addLayout(collection)
-        stage_layout.addWidget(self.portrait_stack)
-        skills = QHBoxLayout()
-        skills.setSpacing(6)
+        self.skill_rail = QWidget()
+        skills = QVBoxLayout(self.skill_rail)
+        skills.setContentsMargins(0, 0, 0, 0)
+        skills.setSpacing(5)
         self.skill_levels = {}
         self.skill_icons = {}
         for key, title in (("skill1", "技能 1"), ("skill2", "技能 2"), ("burst", "爆裂技能")):
             badge = QFrame(objectName="skillBadge")
-            metric = QVBoxLayout(badge)
-            metric.setContentsMargins(6, 7, 6, 7)
-            metric.setSpacing(2)
+            metric = QHBoxLayout(badge)
+            metric.setContentsMargins(5, 4, 7, 4)
+            metric.setSpacing(6)
             caption = label(title, "cardCaption")
-            caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
             icon = QLabel(objectName="skillIcon")
-            icon.setFixedSize(36, 36)
+            icon.setFixedSize(32, 32)
             icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
             icon.hide()
             value = label("—", "cardMetric")
-            value.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            metric.addWidget(icon, alignment=Qt.AlignmentFlag.AlignHCenter)
-            metric.addWidget(caption)
-            metric.addWidget(value)
+            text = QVBoxLayout()
+            text.setSpacing(0)
+            text.addWidget(caption)
+            text.addWidget(value)
+            metric.addWidget(icon)
+            metric.addLayout(text, 1)
             self.skill_levels[key] = value
             self.skill_icons[key] = icon
-            skills.addWidget(badge, 1)
-        stage_layout.addLayout(skills)
-        self.card_columns.addWidget(stage, 4, Qt.AlignmentFlag.AlignTop)
+            skills.addWidget(badge)
 
         self.gear_area = QWidget()
         grid = QVBoxLayout(self.gear_area)
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(10)
+        grid.setSpacing(5)
         self.gear_fields = {}
         self.gear_levels = {}
         self.gear_thumbnails = {}
@@ -436,11 +445,12 @@ class MainWindow(QMainWindow):
         for slot, title in SLOTS.items():
             panel = QFrame(objectName="gear")
             item_row = QHBoxLayout(panel)
-            item_row.setContentsMargins(10, 9, 10, 9)
-            item_row.setSpacing(9)
+            item_row.setContentsMargins(6, 4, 7, 4)
+            item_row.setSpacing(6)
             content = QVBoxLayout()
-            content.setSpacing(6)
+            content.setSpacing(2)
             header = QHBoxLayout()
+            header.setSpacing(5)
             header.addWidget(label(title, "gearTitle"))
             level = label("", "muted")
             level.setAccessibleName(f"{title}装备等级")
@@ -454,11 +464,12 @@ class MainWindow(QMainWindow):
             values = QGridLayout()
             values.setContentsMargins(0, 0, 0, 0)
             values.setColumnStretch(0, 1)
-            values.setHorizontalSpacing(8)
-            values.setVerticalSpacing(4)
-            choose_icon = button("图标…", lambda checked=False, slot=slot: self.choose_equipment_icon(slot))
+            values.setHorizontalSpacing(6)
+            values.setVerticalSpacing(1)
+            choose_icon = button("⋯", lambda checked=False, slot=slot: self.choose_equipment_icon(slot))
             choose_icon.setObjectName("gearIconChoice")
             choose_icon.setAccessibleName(f"选择{title}装备图标")
+            choose_icon.setToolTip(f"选择{title}装备图标")
             choose_icon.hide()
             header.addWidget(choose_icon)
             content.addLayout(header)
@@ -469,9 +480,8 @@ class MainWindow(QMainWindow):
             self.gear_thumbnails[slot] = thumbnail
             self.gear_icon_buttons[slot] = choose_icon
             grid.addWidget(panel)
-        self.card_columns.addWidget(self.gear_area, 5, Qt.AlignmentFlag.AlignTop)
-        card_layout.addWidget(self.character_details)
-        card_layout.addStretch()
+        self.compact_card = None
+        self.place_character_card(0)
         body.addWidget(scroll, 1)
         self.result_viewport = scroll.viewport()
         self.result_viewport.installEventFilter(self)
@@ -483,12 +493,45 @@ class MainWindow(QMainWindow):
         page.addWidget(self.issues)
 
     def eventFilter(self, watched, event):
-        if watched is getattr(self, "result_viewport", None) and event.type() == QEvent.Type.Resize:
-            narrow = event.size().width() < 560
-            self.card_columns.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
-            height = 340 if narrow else min(PORTRAIT_SIZE.height(), max(255, event.size().height() - 302))
-            self.portrait_stack.setFixedHeight(height)
+        if event.type() == QEvent.Type.Resize:
+            if watched is getattr(self, "result_viewport", None):
+                self.place_character_card(event.size().width())
+            elif watched is getattr(self, "portrait_stack", None) and not self.static_portrait.isNull():
+                self.fit_static_portrait(event.size())
         return super().eventFilter(watched, event)
+
+    def place_character_card(self, width):
+        compact = width < 525
+        if compact != self.compact_card:
+            self.compact_card = compact
+            for widget in (self.portrait_surface, self.profile, self.collection, self.skill_rail, self.gear_area):
+                self.card_grid.removeWidget(widget)
+            if compact:
+                self.card_grid.addWidget(self.profile, 0, 0, 1, 2)
+                self.card_grid.addWidget(self.collection, 1, 0, 1, 2, Qt.AlignmentFlag.AlignLeft)
+                self.card_grid.addWidget(self.portrait_surface, 2, 0, 2, 2)
+                self.card_grid.addWidget(self.skill_rail, 3, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft)
+                self.card_grid.addWidget(self.gear_area, 4, 0, 1, 2)
+            else:
+                self.card_grid.addWidget(self.portrait_surface, 0, 0, 3, 2)
+                self.card_grid.addWidget(self.profile, 0, 1, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+                self.card_grid.addWidget(self.collection, 0, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+                self.card_grid.addWidget(self.skill_rail, 2, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft)
+                self.card_grid.addWidget(self.gear_area, 2, 1, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
+            self.card_grid.setRowStretch(1, 0 if compact else 1)
+            self.card_grid.setRowStretch(2, 1 if compact else 0)
+            self.portrait_surface.lower()
+        rail_width = max(238, min(286, round(width * .40)))
+        if compact:
+            for widget in (self.gear_area, self.profile):
+                widget.setMinimumWidth(0)
+                widget.setMaximumWidth(16777215)
+        else:
+            self.gear_area.setFixedWidth(rail_width)
+            self.profile.setFixedWidth(rail_width)
+        self.collection.setMaximumWidth(220)
+        self.portrait_surface.setMinimumHeight(366 if compact else 495)
+        self.portrait_layout.setContentsMargins(8, 8, 8 if compact else round(width * .24), 8)
 
     def navigate(self, index):
         self.pages.setCurrentIndex(index)
@@ -604,7 +647,9 @@ class MainWindow(QMainWindow):
         if name != self.portrait_role:
             self.portrait_role = name
             self.set_spine_pose(STANDING)
-        self.character_details.setVisible(bool(name))
+        self.portrait_surface.setVisible(bool(name))
+        self.collection.setVisible(bool(name))
+        self.skill_rail.setVisible(bool(name))
         self.spine_pose.setVisible(bool(name))
         self.portrait_menu_button.setVisible(bool(name))
         self.portrait_note.clear()
@@ -792,9 +837,12 @@ class MainWindow(QMainWindow):
             from ..media.portrait_preview import transparent_gray_matte
 
             picture = transparent_gray_matte(picture)
-        target = self.portrait_stack.size().boundedTo(PORTRAIT_SIZE)
-        self.avatar.setPixmap(picture.scaled(target, Qt.AspectRatioMode.KeepAspectRatio,
-                                             Qt.TransformationMode.SmoothTransformation))
+        self.static_portrait = picture
+        self.fit_static_portrait(self.portrait_stack.size())
+
+    def fit_static_portrait(self, size):
+        self.avatar.setPixmap(self.static_portrait.scaled(size, Qt.AspectRatioMode.KeepAspectRatio,
+                                                          Qt.TransformationMode.SmoothTransformation))
 
     def change_portrait_background(self, transparent):
         self.portrait_settings.setValue("transparentGray", transparent)
@@ -933,6 +981,7 @@ class MainWindow(QMainWindow):
         self.clear_portrait_action.setEnabled(bool(path))
         picture = self.read_scaled_image(path, PORTRAIT_SIZE) if path and Path(path).suffix.lower() != ".gif" else QPixmap()
         if picture.isNull():
+            self.static_portrait = QPixmap()
             self.avatar.setText(name[:1])
         else:
             self.set_portrait_frame(picture)

@@ -33,16 +33,26 @@ def apply_theme(window, dark):
         Divider="#353640" if dark else "#DFE0E9",
         Selection="#332C4E" if dark else "#EAE7FA",
         AccentText="#D4CBFF" if dark else "#463A9E",
+        CanvasTop="#292936" if dark else "#FCFBFF",
+        CanvasBottom="#1F202A" if dark else "#E8E6F1",
+        CardOverlay="rgba(35, 36, 47, 237)" if dark else "rgba(255, 255, 255, 236)",
     )
     window.setPalette(theme_palette(dark))
     sheet = """
     QWidget { color: @WindowText; }
     QMainWindow, QDialog#equipmentIconPicker { background: @Window; }
     QFrame#sidebar { background: @AlternateBase; border-right: 1px solid @Divider; }
-    QFrame#panel, QFrame#profile, QFrame#gear, QFrame#portraitStage {
+    QFrame#panel {
         background: @Base; border: 1px solid @Divider; border-radius: 9px;
     }
-    QFrame#skillBadge { background: @AlternateBase; border: 1px solid @Divider; border-radius: 6px; }
+    QFrame#characterCanvas {
+        background: qlineargradient(x1:0, y1:0, x2:0.8, y2:1, stop:0 @CanvasTop, stop:1 @CanvasBottom);
+        border: 1px solid @Divider; border-radius: 12px;
+    }
+    QFrame#profile, QFrame#gear, QFrame#collectibleBadge, QFrame#skillBadge {
+        background: @CardOverlay; border: 1px solid @Divider; border-radius: 7px;
+    }
+    QFrame#gear QLabel { font-size: 12px; }
     QLabel#skillIcon { background: #56516B; border-radius: 7px; }
     QScrollArea#resultScroll, QWidget#resultDetails { background: @Window; }
     QScrollBar:vertical { background: @Window; width: 10px; margin: 0; }
@@ -59,7 +69,7 @@ def apply_theme(window, dark):
     QLabel[role="muted"] { color: @PlaceholderText; }
     QLabel[role="gearTitle"] { font-size: 14px; font-weight: 600; }
     QLabel[role="cardCaption"] { color: @PlaceholderText; font-weight: 600; }
-    QLabel[role="cardMetric"] { font-size: 16px; font-weight: 700; color: @AccentText; }
+    QLabel[role="cardMetric"] { font-size: 13px; font-weight: 700; color: @AccentText; }
     QLabel[role="gearValue"] { font-weight: 600; color: @AccentText; }
     QPushButton, QLineEdit, QComboBox, QListWidget, QPlainTextEdit {
         border: 1px solid @Mid;
@@ -74,7 +84,7 @@ def apply_theme(window, dark):
         padding: 2px; min-height: 0; background: @AlternateBase; border: 1px solid @Divider;
     }
     QPushButton#gearThumbnail:hover, QPushButton#gearThumbnail:focus { border-color: @Highlight; }
-    QPushButton#gearIconChoice { padding: 3px 8px; min-height: 16px; }
+    QPushButton#gearIconChoice { padding: 0; min-height: 17px; min-width: 22px; border-color: @Divider; }
     QPushButton:pressed { background: @Highlight; color: @HighlightedText; }
     QPushButton:focus, QLineEdit:focus, QComboBox:focus, QListWidget:focus,
     QPlainTextEdit:focus { border-color: @WindowText; }
@@ -93,6 +103,7 @@ def apply_theme(window, dark):
     QListWidget::item:selected { background: @Selection; color: @AccentText; }
     QListWidget#equipmentIconChoices::item { padding: 3px; }
     QLineEdit, QComboBox { min-height: 30px; padding: 0 8px; }
+    QComboBox#portraitControl, QPushButton#portraitMenu { min-height: 24px; padding: 0 7px; }
     """
     for token in sorted(colors, key=len, reverse=True):
         sheet = sheet.replace(f"@{token}", colors[token])

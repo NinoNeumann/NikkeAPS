@@ -58,15 +58,28 @@ class OwnedImportTests(unittest.TestCase):
             self.assertEqual(fields["头部 状态"], "未穿戴")
             self.assertIsNone(fields["躯干 攻击 (%)"])
 
-    def test_battle_commander_doll_uses_the_shotgun_icon(self):
+    def test_normal_and_limited_commander_dolls_resolve_to_their_weapon_icons(self):
+        filenames = {
+            "午睡": "mi_favoriteitem_sr_00.png",
+            "咖啡": "mi_favoriteitem_smg_00.png",
+            "战斗": "si_favoriteitem_sg_00.png",
+            "料理": "si_favoriteitem_ar_00.png",
+            "购物": "si_favoriteitem_mg_00.png",
+            "运动": "si_favoriteitem_rl_00.png",
+        }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            library = root / "game_assets/20261205/01_收藏品与角色技能图标/01_收藏品玩偶/小图标"
+            library = root / "game_assets/20261205/01_收藏品与角色技能图标/01_收藏品玩偶"
             library.mkdir(parents=True)
-            icon = library / "si_favoriteitem_sg_00.png"
-            icon.touch()
-            (library / "si_favoriteitem_sr_00.png").touch()
-            self.assertEqual(character_collectible_icon(root, "战斗指挥官娃娃（限量版）", rarity="SR"), icon)
+            for filename in filenames.values():
+                (library / filename).touch()
+            for title, filename in filenames.items():
+                for rarity, suffix in (("R", ""), ("SR", "（限量版）")):
+                    name = f"{title}指挥官娃娃{suffix}"
+                    with self.subTest(name=name, rarity=rarity):
+                        self.assertEqual(character_collectible_icon(root, name, rarity=rarity),
+                                         library / filename)
+            self.assertIsNone(character_collectible_icon(root, "未知指挥官娃娃（限量版）", rarity="SR"))
 
     def test_treasure_icon_is_selected_by_role_instead_of_item_text(self):
         with tempfile.TemporaryDirectory() as directory:

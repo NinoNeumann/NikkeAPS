@@ -11,9 +11,12 @@ from ..paths import preview_directories
 ICON_LIBRARY = "01_收藏品与角色技能图标"
 SKILL_INDEX = "技能1与技能2对应表.json"
 COLLECTIBLE_ART = {
-    "午睡指挥官娃娃限量版": "mi_favoriteitem_sr_00.png",
-    "咖啡指挥官娃娃限量版": "mi_favoriteitem_smg_00.png",
-    "战斗指挥官娃娃限量版": "si_favoriteitem_sg_00.png",
+    "午睡指挥官娃娃": "mi_favoriteitem_sr_00.png",
+    "咖啡指挥官娃娃": "mi_favoriteitem_smg_00.png",
+    "战斗指挥官娃娃": "si_favoriteitem_sg_00.png",
+    "料理指挥官娃娃": "si_favoriteitem_ar_00.png",
+    "购物指挥官娃娃": "si_favoriteitem_mg_00.png",
+    "运动指挥官娃娃": "si_favoriteitem_rl_00.png",
 }
 
 
@@ -73,7 +76,7 @@ def character_skill_icons(root, role):
 def character_collectible_icon(root, name, *, role="", rarity=None):
     if rarity == "SSR":
         return treasure_icon(root, role)
-    filename = COLLECTIBLE_ART.get(_role_key(name))
+    filename = COLLECTIBLE_ART.get(_role_key(name).removesuffix("限量版"))
     if filename:
         for base in preview_directories(root, "game_assets"):
             libraries = sorted(base.glob(f"*/{ICON_LIBRARY}/01_收藏品玩偶"), reverse=True)

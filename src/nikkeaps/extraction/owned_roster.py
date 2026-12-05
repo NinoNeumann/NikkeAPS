@@ -20,6 +20,10 @@ GRID_TOP, GRID_BOTTOM = 230, 681
 ROW_HEIGHT = 178
 
 
+class EquipmentLayoutUnavailable(RuntimeError):
+    pass
+
+
 @dataclass(frozen=True, eq=False)
 class Card:
     column: int

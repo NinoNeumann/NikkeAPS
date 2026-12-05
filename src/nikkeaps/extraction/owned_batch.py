@@ -13,7 +13,7 @@ from ..data import WORKBOOK, read_object
 from ..paths import application_root
 from .nikke_extract import SLOTS, atomic_json, export_book
 from .owned_pipeline import OwnedPipeline
-from .owned_roster import OwnedRoster, character_name, same_row, same_view
+from .owned_roster import EquipmentLayoutUnavailable, OwnedRoster, character_name, same_row, same_view
 from .roster_portraits import RosterPortraits
 
 
@@ -133,7 +133,10 @@ def run_owned(desktop, workbook, template_roles, allowed, run, wall_start):
             detail, reading, name_evidence = None, None, None
             if in_detail and previous_order == number - 1:
                 match = match_job.result()
-                detail, reading = advance_in_detail(roster, match, card, known_names, previous_name)
+                try:
+                    detail, reading = advance_in_detail(roster, match, card, known_names, previous_name)
+                except EquipmentLayoutUnavailable:
+                    print('详情切换：无法确认装备栏，返回角色列表定位', flush=True)
             navigation = '详情快捷切换' if detail is not None else '列表进入'
             if detail is None:
                 if in_detail:
@@ -141,7 +144,15 @@ def run_owned(desktop, workbook, template_roles, allowed, run, wall_start):
                 view, current = locate_row(roster, plan, row_index, view)
                 desktop.click(*current[card.column].point)
                 view = None
-                detail = desktop.detail_frame()
+                try:
+                    detail = desktop.detail_frame()
+                except EquipmentLayoutUnavailable as error:
+                    in_detail = True
+                    evidence = desktop.wait_line((16, 46, 115, 72), '详细', 2)
+                    evidence.save(run / f'{number:03d}-布局待核对.png')
+                    errors.append({'role': f'顺位 {number}', 'error': str(error)})
+                    print(f'[{number}] {error}，保存截图后继续', flush=True)
+                    continue
             in_detail = True
             match = match_job.result()
             try:

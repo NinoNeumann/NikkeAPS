@@ -7,10 +7,12 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import numpy as np
+import cv2
 from openpyxl import load_workbook
 from PIL import Image
 
 from nikkeaps.extraction.nikke_extract import DEFAULT_BOOK, SLOTS, SLOT_POINTS, export_book
+from nikkeaps.extraction.oneclick import equipment_heading_offset
 from nikkeaps.extraction.owned_batch import advance_in_detail, confirm_portrait_name
 from nikkeaps.extraction.owned_pipeline import OwnedPipeline
 from nikkeaps.extraction.owned_roster import Card, character_name, overlap, same_view
@@ -104,6 +106,7 @@ class OwnedImportTests(unittest.TestCase):
     def test_game_can_capture_the_next_role_while_ocr_is_busy(self):
         desktop = Mock()
         desktop.args = SimpleNamespace(models="models", confidence=.90)
+        desktop.sidebar_offset = 0
         frame = Image.new("RGB", (1793, 800))
         desktop.shot.return_value = frame
         desktop.stable_modal.return_value = (frame, frame, (0, 0))
@@ -144,6 +147,7 @@ class OwnedImportTests(unittest.TestCase):
             frame.paste(tile.convert("RGB"), (x - 18, y - 15))
         desktop = Mock()
         desktop.args = SimpleNamespace(models="models", confidence=.90)
+        desktop.sidebar_offset = 0
         desktop.shot.return_value = frame
         desktop.capture_skill_frames.return_value = None
         desktop.capture_collectible_frames.return_value = (frame,)
@@ -161,3 +165,13 @@ class OwnedImportTests(unittest.TestCase):
                 pipeline.close()
             desktop.click.assert_not_called()
             self.assertEqual(pipeline.records["未装备"], {slot: {} for slot in SLOTS})
+
+    def test_equipment_heading_tracks_the_vertical_sidebar_offset(self):
+        source = OCR_RESOURCES / "detail-equipment-heading.png"
+        heading = cv2.imdecode(np.fromfile(source, np.uint8), cv2.IMREAD_GRAYSCALE)
+        bitmap = Image.open(source)
+        for dy in (0, -26):
+            with self.subTest(offset=dy):
+                frame = Image.new("L", (1793, 800))
+                frame.paste(bitmap, (1551, 525 + dy))
+                self.assertEqual(equipment_heading_offset(frame, heading), dy)

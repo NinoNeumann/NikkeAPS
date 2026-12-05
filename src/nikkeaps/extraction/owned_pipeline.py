@@ -11,7 +11,7 @@ import numpy as np
 
 from ..data import EQUIPMENT_PANEL_BOX
 from ..paths import OCR_RESOURCES
-from .character_progress import read_collectible, read_skill_levels
+from .character_progress import read_collectible, read_skill_levels, shift_box
 from .nikke_extract import SLOTS, SLOT_POINTS, atomic_json, equipment_icon_crop, make_reader
 from .supplemental_sheet import supplemental_row
 
@@ -25,6 +25,7 @@ class PendingRole:
     started: float
     navigation: str
     identity: str
+    offset: int
     capture_started: float = field(default_factory=time.perf_counter)
     equipment: dict = field(default_factory=dict)
     progress: dict = field(default_factory=dict)
@@ -48,10 +49,15 @@ class OwnedPipeline:
         self.issues = []
         self.timing = []
         self.extra = {}
-        self.empty_tiles = [
-            cv2.imdecode(np.fromfile(OCR_RESOURCES / f'empty-tile-{slot}.png', np.uint8), cv2.IMREAD_GRAYSCALE)
-            for slot in SLOTS
-        ]
+        self.empty_tiles = {
+            compact: [
+                cv2.imdecode(np.fromfile(
+                    OCR_RESOURCES / f"empty-tile-{'compact-' if compact else ''}{slot}.png", np.uint8
+                ), cv2.IMREAD_GRAYSCALE)
+                for slot in SLOTS
+            ]
+            for compact in (False, True)
+        }
         self.ocr.submit(lambda: None)
 
     def init_reader(self):
@@ -60,20 +66,25 @@ class OwnedPipeline:
     def read_equipment(self, frames, index):
         return self.desktop.confirm_pair(frames, index, self.allowed, reader=self.readers.value)
 
-    def read_progress(self, read, frames):
-        return read(self.readers.value, *frames, self.args.confidence)
+    def read_progress(self, key, frames, offset):
+        if key == 'skills':
+            return read_skill_levels(self.readers.value, *frames, self.args.confidence, offset=offset)
+        return read_collectible(self.readers.value, *frames, self.args.confidence)
 
     def capture(self, number, name, folder, detail, *, started, navigation, identity):
         while self.pending and self.pending[0].done():
             self.pending.popleft().result()
         if len(self.pending) >= 3:
             self.pending.popleft().result()
-        role = PendingRole(number, name, folder, detail, started, navigation, identity)
+        offset = self.desktop.sidebar_offset
+        role = PendingRole(number, name, folder, detail, started, navigation, identity, offset)
         try:
             self.desktop.active_folder = folder
             first = np.asarray(detail.convert('L'))
             second = np.asarray(self.desktop.shot().convert('L'))
-            for i, (slot, (x, y), empty) in enumerate(zip(SLOTS, SLOT_POINTS, self.empty_tiles)):
+            tiles = self.empty_tiles[offset < -10]
+            for i, (slot, (x, y), empty) in enumerate(zip(SLOTS, SLOT_POINTS, tiles)):
+                y += offset
                 if empty is not None and all(
                     float(cv2.matchTemplate(frame[y-23:y+24, x-26:x+27], empty,
                                              cv2.TM_CCOEFF_NORMED).max()) >= .97
@@ -81,19 +92,19 @@ class OwnedPipeline:
                 ):
                     role.empty_slots.add(slot)
                     continue
-                self.desktop.click(*SLOT_POINTS[i])
+                self.desktop.click(x, y)
                 before, after, close = self.desktop.stable_modal(i, timeout=4.5)
                 frames = before, after
                 future = self.ocr.submit(self.read_equipment, frames, i)
                 role.equipment[slot] = (frames, future)
                 self.desktop.close_captured_modal(close)
-            for key, capture, read in (
-                ('skills', self.desktop.capture_skill_frames, read_skill_levels),
-                ('collectible', self.desktop.capture_collectible_frames, read_collectible),
+            for key, capture in (
+                ('skills', self.desktop.capture_skill_frames),
+                ('collectible', self.desktop.capture_collectible_frames),
             ):
                 frames = capture()
                 if frames is not None:
-                    future = None if len(frames) == 1 else self.ocr.submit(self.read_progress, read, frames)
+                    future = None if len(frames) == 1 else self.ocr.submit(self.read_progress, key, frames, offset)
                     role.progress[key] = (frames, future)
         except (Exception, KeyboardInterrupt) as error:
             role.capture_errors.append(f'{type(error).__name__}: {error}')
@@ -128,7 +139,7 @@ class OwnedPipeline:
             metadata[slot] = info
             atomic_json(role.folder / f'{slot}.json', info)
             if info.get('kind') != 'unequipped':
-                equipment_icon_crop(role.detail, i).save(role.folder / f'{slot}-icon.png')
+                equipment_icon_crop(role.detail, i, role.offset).save(role.folder / f'{slot}-icon.png')
                 if 'equipment_level' not in info:
                     issues.append(f'{slot}：装备等级未识别')
 
@@ -142,7 +153,8 @@ class OwnedPipeline:
                 frames[0].crop((12, 143, 79, 218)).save(role.folder / '收藏品-未装备.png')
                 value = {'state': 'not_equipped'}
             elif future is not None:
-                frames[1].crop(region).save(role.folder / f'{image}.png')
+                view = shift_box(region, role.offset) if key == 'skills' else region
+                frames[1].crop(view).save(role.folder / f'{image}.png')
                 try:
                     value = future.result()
                 except Exception as error:

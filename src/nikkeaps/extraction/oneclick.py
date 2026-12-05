@@ -12,11 +12,21 @@ from ..data import EQUIPMENT_PANEL_BOX
 from ..paths import OCR_RESOURCES, application_root
 from .character_progress import (COLLECTIBLE_BACK, COLLECTIBLE_ENTRY, COLLECTIBLE_PANEL,
                                  EQUIPMENT_TAB, SKILL_PANEL, SKILL_TAB, empty_collectible_badge,
-                                 read_collectible, read_skill_levels)
+                                 read_collectible, read_skill_levels, shift_box)
 from .identity_cache import POWER_BOX,IdentityMismatch
 from .nikke_extract import (Desktop,template,search_queries,norm,canonical_role,parse_rows,equipment_icon_crop,
                            atomic_json,export_book,DEFAULT_BOOK,SLOTS,SLOT_POINTS)
+from .owned_roster import EquipmentLayoutUnavailable
 LAST_REPORT=None
+
+
+def equipment_heading_offset(image, heading):
+    gray = np.asarray(image.convert('L'))
+    scores = cv2.matchTemplate(gray[460:555, 1533:1655], heading, cv2.TM_CCOEFF_NORMED)
+    _, score, _, (x, y) = cv2.minMaxLoc(scores)
+    if score < .93 or abs(1533 + x - 1551) > 4:
+        return None
+    return 460 + y - 525
 
 
 class FastDesktop(Desktop):
@@ -26,6 +36,11 @@ class FastDesktop(Desktop):
         self.delay=0
         self.pool=ThreadPoolExecutor(max_workers=1)
         self.modal_retries=[]
+        self.sidebar_offset = 0
+        self.equipment_heading = None
+        if getattr(args, 'all_owned', False):
+            self.equipment_heading = cv2.imdecode(
+                np.fromfile(OCR_RESOURCES / 'detail-equipment-heading.png', np.uint8), 0)
         self.slot_templates=[]
         for slot in SLOTS:
             p=OCR_RESOURCES/f'slot-{slot}.png'
@@ -225,6 +240,23 @@ class FastDesktop(Desktop):
         return (108+round(col*104.7),370+row*180)
 
     def detail_frame(self):
+        if self.equipment_heading is not None:
+            previous = None
+            deadline = time.perf_counter() + 12
+            while time.perf_counter() < deadline:
+                image = self.shot()
+                offset = equipment_heading_offset(image, self.equipment_heading)
+                if offset is not None and offset == previous:
+                    try:
+                        title, score = self.fast.line(image, (16, 46, 115, 72))
+                    except ValueError:
+                        title, score = '', 0
+                    if '详细' in title and score >= .85:
+                        self.sidebar_offset = offset
+                        return image
+                previous = offset
+                time.sleep(.08)
+            raise EquipmentLayoutUnavailable('无法确认角色装备栏位置')
         return self.wait_line((1548,520,1625,546),'装备',15)
 
     def capture_skill_levels(self, folder):
@@ -238,25 +270,28 @@ class FastDesktop(Desktop):
 
     def capture_skill_frames(self):
         opened = False
+        offset = self.sidebar_offset
         try:
             self.detail_frame()
-            self.wait_line(SKILL_TAB, '技能', 2)
-            self.click(1515, 599)
+            offset = self.sidebar_offset
+            self.wait_line(shift_box(SKILL_TAB, offset), '技能', 2)
+            self.click(1515, 599 + offset)
             opened = True
-            self.wait_line(SKILL_PANEL, '技能', 2)
+            skill_panel = shift_box(SKILL_PANEL, offset)
+            self.wait_line(skill_panel, '技能', 2)
             # The panel title appears while the three skill badges are still entering.
             time.sleep(.28)
-            first = self.wait_line(SKILL_PANEL, '技能', 2)
+            first = self.wait_line(skill_panel, '技能', 2)
             time.sleep(.12)
-            second = self.wait_line(SKILL_PANEL, '技能', 2)
+            second = self.wait_line(skill_panel, '技能', 2)
             return first, second
         except (RuntimeError, ValueError) as error:
             print(f'技能等级待核对: {error}', flush=True)
         finally:
             if opened:
                 try:
-                    self.wait_line(EQUIPMENT_TAB, '装备', 2)
-                    self.click(1515, 552)
+                    self.wait_line(shift_box(EQUIPMENT_TAB, offset), '装备', 2)
+                    self.click(1515, 552 + offset)
                     self.detail_frame()
                 except (RuntimeError, ValueError) as error:
                     if getattr(self.args, 'all_owned', False):
@@ -376,9 +411,10 @@ class FastDesktop(Desktop):
                 detail=self.shot(); pixels=np.asarray(detail)
                 white=[float(np.median(pixels[y:y+6,x:x+6]))
                        for x,y in [(1740,300),(1720,250)]]
-                label,prob=self.fast.line(detail,(1548,520,1625,546))
+                label,prob=self.fast.line(detail,shift_box((1548,520,1625,546),self.sidebar_offset))
                 if '装备' in label and prob>=.90 and white[0]>230 and white[1]>235:
-                    self.click(*SLOT_POINTS[index]);retries+=1
+                    x,y=SLOT_POINTS[index]
+                    self.click(x,y+self.sidebar_offset);retries+=1
                     self.modal_retries.append({'slot':SLOTS[index],'at':self.last_click})
                 next_retry=time.perf_counter()+interval
             if time.perf_counter()>deadline:

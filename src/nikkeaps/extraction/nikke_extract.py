@@ -30,9 +30,10 @@ NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 ROLE_ALIASES = {'赛莲': '小美人鱼', '赛连': '小美人鱼'}
 
 
-def equipment_icon_crop(detail_frame, slot_index):
+def equipment_icon_crop(detail_frame, slot_index, offset=0):
     """Crop a game equipment tile from the calibrated character detail frame."""
     x, y = SLOT_POINTS[slot_index]
+    y += offset
     return detail_frame.crop((x - 46, y - 43, x + 46, y + 43))
 
 

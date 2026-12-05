@@ -35,14 +35,20 @@ def _confirmed_line(reader, first, second, box, confidence):
     return after if before == after and min(a, b) >= confidence else ""
 
 
-def read_skill_levels(reader, first, second, confidence):
+def shift_box(box, offset):
+    left, top, right, bottom = box
+    return left, top + offset, right, bottom + offset
+
+
+def read_skill_levels(reader, first, second, confidence, *, offset=0):
     result = {}
     for key, box in SKILL_BADGES.items():
-        text = _confirmed_line(reader, first, second, box, confidence)
+        tight = shift_box(SKILL_DIGITS[key], offset)
+        text = _confirmed_line(reader, first, second, shift_box(box, offset), confidence)
         if not re.fullmatch(r"(?:[1-9]|10)", text):
-            text = _confirmed_line(reader, first, second, SKILL_DIGITS[key], confidence)
+            text = _confirmed_line(reader, first, second, tight, confidence)
         if not re.fullmatch(r"(?:[1-9]|10)", text):
-            a, b = [skill_digit_image(frame, SKILL_DIGITS[key]) for frame in (first, second)]
+            a, b = [skill_digit_image(frame, tight) for frame in (first, second)]
             text = _confirmed_line(reader, a, b, (0, 0, *a.size), confidence)
         if re.fullmatch(r"(?:[1-9]|10)", text):
             result[key] = int(text)

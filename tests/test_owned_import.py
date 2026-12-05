@@ -10,13 +10,14 @@ import numpy as np
 from openpyxl import load_workbook
 from PIL import Image
 
-from nikkeaps.extraction.nikke_extract import DEFAULT_BOOK, export_book
+from nikkeaps.extraction.nikke_extract import DEFAULT_BOOK, SLOTS, SLOT_POINTS, export_book
 from nikkeaps.extraction.owned_batch import advance_in_detail, confirm_portrait_name
 from nikkeaps.extraction.owned_pipeline import OwnedPipeline
 from nikkeaps.extraction.owned_roster import Card, character_name, overlap, same_view
 from nikkeaps.extraction.roster_portraits import PortraitMatch, RosterPortraits
 from nikkeaps.extraction.supplemental_sheet import HEADERS, supplemental_row
 from nikkeaps.media.character_icons import character_collectible_icon
+from nikkeaps.paths import OCR_RESOURCES
 
 
 class OwnedImportTests(unittest.TestCase):
@@ -97,6 +98,7 @@ class OwnedImportTests(unittest.TestCase):
         desktop = Mock()
         desktop.args = SimpleNamespace(models="models", confidence=.90)
         frame = Image.new("RGB", (1793, 800))
+        desktop.shot.return_value = frame
         desktop.stable_modal.return_value = (frame, frame, (0, 0))
         desktop.capture_skill_frames.return_value = None
         desktop.capture_collectible_frames.return_value = (frame,)
@@ -127,3 +129,28 @@ class OwnedImportTests(unittest.TestCase):
                 release.set()
                 pipeline.close()
             self.assertEqual(list(pipeline.records), ["首位", "次位"])
+
+    def test_confirmed_empty_tiles_do_not_open_equipment_popups(self):
+        frame = Image.new("RGB", (1793, 800))
+        for slot, (x, y) in zip(SLOTS, SLOT_POINTS):
+            tile = Image.open(OCR_RESOURCES / f"empty-tile-{slot}.png")
+            frame.paste(tile.convert("RGB"), (x - 18, y - 15))
+        desktop = Mock()
+        desktop.args = SimpleNamespace(models="models", confidence=.90)
+        desktop.shot.return_value = frame
+        desktop.capture_skill_frames.return_value = None
+        desktop.capture_collectible_frames.return_value = (frame,)
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "nikkeaps.extraction.owned_pipeline.make_reader", return_value=object()
+        ):
+            root = Path(directory)
+            role = root / "未装备"
+            role.mkdir()
+            pipeline = OwnedPipeline(desktop, {}, root, 1)
+            try:
+                pipeline.capture(1, "未装备", role, frame, started=time.perf_counter(),
+                                 navigation="测试", identity="测试")
+            finally:
+                pipeline.close()
+            desktop.click.assert_not_called()
+            self.assertEqual(pipeline.records["未装备"], {slot: {} for slot in SLOTS})

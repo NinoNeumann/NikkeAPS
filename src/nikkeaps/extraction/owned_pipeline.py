@@ -6,7 +6,11 @@ from dataclasses import dataclass, field
 from threading import local
 import time
 
+import cv2
+import numpy as np
+
 from ..data import EQUIPMENT_PANEL_BOX
+from ..paths import OCR_RESOURCES
 from .character_progress import read_collectible, read_skill_levels
 from .nikke_extract import SLOTS, SLOT_POINTS, atomic_json, equipment_icon_crop, make_reader
 from .supplemental_sheet import supplemental_row
@@ -24,6 +28,7 @@ class PendingRole:
     capture_started: float = field(default_factory=time.perf_counter)
     equipment: dict = field(default_factory=dict)
     progress: dict = field(default_factory=dict)
+    empty_slots: set = field(default_factory=set)
     capture_errors: list = field(default_factory=list)
     capture_finished: float = 0
 
@@ -43,6 +48,10 @@ class OwnedPipeline:
         self.issues = []
         self.timing = []
         self.extra = {}
+        self.empty_tiles = [
+            cv2.imdecode(np.fromfile(OCR_RESOURCES / f'empty-tile-{slot}.png', np.uint8), cv2.IMREAD_GRAYSCALE)
+            for slot in SLOTS
+        ]
         self.ocr.submit(lambda: None)
 
     def init_reader(self):
@@ -62,10 +71,19 @@ class OwnedPipeline:
         role = PendingRole(number, name, folder, detail, started, navigation, identity)
         try:
             self.desktop.active_folder = folder
-            for i, slot in enumerate(SLOTS):
+            first = np.asarray(detail.convert('L'))
+            second = np.asarray(self.desktop.shot().convert('L'))
+            for i, (slot, (x, y), empty) in enumerate(zip(SLOTS, SLOT_POINTS, self.empty_tiles)):
+                if empty is not None and all(
+                    float(cv2.matchTemplate(frame[y-23:y+24, x-26:x+27], empty,
+                                             cv2.TM_CCOEFF_NORMED).max()) >= .97
+                    for frame in (first, second)
+                ):
+                    role.empty_slots.add(slot)
+                    continue
                 self.desktop.click(*SLOT_POINTS[i])
-                first, second, close = self.desktop.stable_modal(i)
-                frames = first, second
+                before, after, close = self.desktop.stable_modal(i, timeout=4.5)
+                frames = before, after
                 future = self.ocr.submit(self.read_equipment, frames, i)
                 role.equipment[slot] = (frames, future)
                 self.desktop.close_captured_modal(close)
@@ -89,6 +107,12 @@ class OwnedPipeline:
         record, metadata, progress = {}, {}, {}
         issues = list(role.capture_errors)
         for i, slot in enumerate(SLOTS):
+            if slot in role.empty_slots:
+                record[slot] = {}
+                info = {'kind': 'unequipped', 'slot_method': 'two_detail_tiles'}
+                metadata[slot] = info
+                atomic_json(role.folder / f'{slot}.json', info)
+                continue
             frames, future = role.equipment.get(slot, (None, None))
             if future is None:
                 issues.append(f'{slot}：未采集')

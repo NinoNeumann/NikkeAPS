@@ -1,4 +1,4 @@
-"""Load verified per-character skill icons from the local extract."""
+"""Load verified skill and collectible icons from the local extract."""
 
 import json
 from functools import lru_cache
@@ -13,6 +13,7 @@ SKILL_INDEX = "技能1与技能2对应表.json"
 COLLECTIBLE_ART = {
     "午睡指挥官娃娃限量版": "mi_favoriteitem_sr_00.png",
     "咖啡指挥官娃娃限量版": "mi_favoriteitem_smg_00.png",
+    "战斗指挥官娃娃限量版": "si_favoriteitem_sg_00.png",
 }
 
 

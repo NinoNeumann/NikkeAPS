@@ -58,6 +58,16 @@ class OwnedImportTests(unittest.TestCase):
             self.assertEqual(fields["头部 状态"], "未穿戴")
             self.assertIsNone(fields["躯干 攻击 (%)"])
 
+    def test_battle_commander_doll_uses_the_shotgun_icon(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            library = root / "game_assets/20261205/01_收藏品与角色技能图标/01_收藏品玩偶/小图标"
+            library.mkdir(parents=True)
+            icon = library / "si_favoriteitem_sg_00.png"
+            icon.touch()
+            (library / "si_favoriteitem_sr_00.png").touch()
+            self.assertEqual(character_collectible_icon(root, "战斗指挥官娃娃（限量版）", rarity="SR"), icon)
+
     def test_treasure_icon_is_selected_by_role_instead_of_item_text(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

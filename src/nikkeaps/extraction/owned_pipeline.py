@@ -126,6 +126,7 @@ class OwnedPipeline:
             if len(value) < 3 and value.get('state') != 'not_equipped':
                 issues.append(f'{image}：有字段尚未确认')
                 if frames is not None:
+                    frames[0].save(role.folder / f'{image}-待核对首帧.png')
                     frames[1].save(role.folder / f'{image}-待核对.png')
             progress[key] = value
 

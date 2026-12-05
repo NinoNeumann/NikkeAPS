@@ -14,6 +14,7 @@ from .nameplate import NameMarquee, mask_difference, nameplate_mask
 
 TITLE = (16, 46, 82, 72)
 SEARCH = (745, 239, 984, 268)
+SEARCH_PLACEHOLDER = '搜索妮姬的名字'
 QUICK_FILTERS = (761, 808, 854, 900, 940)
 GRID_TOP, GRID_BOTTOM = 230, 681
 ROW_HEIGHT = 178
@@ -154,10 +155,10 @@ class OwnedRoster:
             self.desktop.click(715, 185)
             time.sleep(.15)
         try:
-            empty_search = self.desktop.wait_line(SEARCH, '搜索', .6)
+            empty_search = self.desktop.wait_line(SEARCH, SEARCH_PLACEHOLDER, .6)
         except RuntimeError:
             self.desktop.click(990, 254)
-            empty_search = self.desktop.wait_line(SEARCH, '搜索', 2)
+            empty_search = self.desktop.wait_line(SEARCH, SEARCH_PLACEHOLDER, 2)
         self.search_field = np.asarray(empty_search)[243:263, 767:970].astype(np.int16).copy()
         return self.to_top(self.viewport())
 
@@ -272,5 +273,5 @@ class OwnedRoster:
         area = np.asarray(frame.convert('L'))[423:463, 1754:1781]
         if np.count_nonzero((area > 125) & (area < 220)) < 100:
             return False
-        self.desktop.next_character()
+        self.desktop.click(1770, 446)
         return True

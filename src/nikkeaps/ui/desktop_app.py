@@ -21,7 +21,7 @@ from ..media.spine_standing import Costume, StandingTake, standing_costumes, sta
 from ..paths import WORKBOOK_TEMPLATE, application_root
 
 
-from PySide6.QtCore import QEvent, QProcess, QSettings, QSignalBlocker, QSize, QTimer, Qt, QUrl
+from PySide6.QtCore import QEvent, QPoint, QProcess, QSettings, QSignalBlocker, QSize, QTimer, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
@@ -270,21 +270,27 @@ class MainWindow(QMainWindow):
 
     def build_results(self):
         page = self.page("我的 NIKKE")
+        page.parentWidget().setObjectName("resultsPage")
         toolbar = QHBoxLayout()
         self.batches = QComboBox()
+        self.batches.setObjectName("batchPicker")
         self.batches.setAccessibleName("历史批次")
         self.batches.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.batches.currentIndexChanged.connect(self.load_batch)
         toolbar.addWidget(label("批次"))
         toolbar.addWidget(self.batches, 1)
-        toolbar.addWidget(button("刷新", self.refresh_results))
+        refresh = button("刷新", self.refresh_results)
+        refresh.setObjectName("resultCommand")
+        toolbar.addWidget(refresh)
         self.result_book = button("打开 Excel", lambda: open_path(
             self.current_batch / WORKBOOK if self.current_batch else None))
         self.result_folder = button("打开目录", lambda: open_path(self.current_batch))
+        self.result_book.setObjectName("resultCommand")
+        self.result_folder.setObjectName("resultCommand")
         toolbar.addWidget(self.result_book)
         toolbar.addWidget(self.result_folder)
         page.addLayout(toolbar)
-        self.result_summary = label()
+        self.result_summary = label("", "muted")
         page.addWidget(self.result_summary)
 
         body = QHBoxLayout()
@@ -292,6 +298,7 @@ class MainWindow(QMainWindow):
         left = QVBoxLayout()
         left.setSpacing(9)
         self.search = QLineEdit()
+        self.search.setObjectName("roleSearch")
         self.search.setPlaceholderText("搜索角色")
         self.search.setAccessibleName("搜索角色")
         self.search.textChanged.connect(self.filter_roles)
@@ -436,26 +443,35 @@ class MainWindow(QMainWindow):
         self.gear_area = QWidget()
         grid = QVBoxLayout(self.gear_area)
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(5)
+        grid.setSpacing(6)
+        self.gear_panels = []
         self.gear_fields = {}
         self.gear_levels = {}
         self.gear_thumbnails = {}
         self.gear_icon_buttons = {}
         self.screenshots = {}
+        self.gear_backdrop_timer = QTimer(self, singleShot=True, interval=0)
+        self.gear_backdrop_timer.timeout.connect(self.update_gear_backdrop)
+        self.gear_area.installEventFilter(self)
+        self.portrait_surface.installEventFilter(self)
         for slot, title in SLOTS.items():
             panel = QFrame(objectName="gear")
+            self.gear_panels.append(panel)
+            panel.installEventFilter(self)
             item_row = QHBoxLayout(panel)
-            item_row.setContentsMargins(6, 4, 7, 4)
-            item_row.setSpacing(6)
+            item_row.setContentsMargins(7, 5, 8, 5)
+            item_row.setSpacing(7)
             content = QVBoxLayout()
             content.setSpacing(2)
             header = QHBoxLayout()
             header.setSpacing(5)
             header.addWidget(label(title, "gearTitle"))
-            level = label("", "muted")
+            level = label("", "gearLevel")
+            level.setWordWrap(False)
             level.setAccessibleName(f"{title}装备等级")
             level.hide()
-            header.addWidget(level, 1)
+            header.addWidget(level)
+            header.addStretch()
             thumbnail = button("", lambda checked=False, slot=slot: self.open_equipment_image(slot))
             thumbnail.setObjectName("gearThumbnail")
             thumbnail.setIconSize(EQUIPMENT_ICON_SIZE)
@@ -493,12 +509,33 @@ class MainWindow(QMainWindow):
         page.addWidget(self.issues)
 
     def eventFilter(self, watched, event):
-        if event.type() == QEvent.Type.Resize:
+        kind = event.type()
+        if kind == QEvent.Type.Resize:
             if watched is getattr(self, "result_viewport", None):
                 self.place_character_card(event.size().width())
             elif watched is getattr(self, "portrait_stack", None) and not self.static_portrait.isNull():
                 self.fit_static_portrait(event.size())
+        if kind in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show, QEvent.Type.Hide):
+            surfaces = (getattr(self, "portrait_surface", None), getattr(self, "portrait_stack", None),
+                        getattr(self, "gear_area", None), *getattr(self, "gear_panels", ()))
+            if watched in surfaces and hasattr(self, "gear_backdrop_timer"):
+                self.gear_backdrop_timer.start()
         return super().eventFilter(watched, event)
+
+    def update_gear_backdrop(self):
+        view = self.spine_preview
+        if view is None:
+            return
+        rectangles = []
+        if not self.compact_card and view.isVisible():
+            origin = view.mapTo(self.character_canvas, QPoint())
+            for panel in self.gear_panels:
+                if not panel.isVisible():
+                    continue
+                rect = panel.rect().translated(panel.mapTo(self.character_canvas, QPoint()) - origin)
+                if rect.intersects(view.rect()):
+                    rectangles.append(rect.getRect())
+        view.set_gear_backdrops(tuple(rectangles))
 
     def place_character_card(self, width):
         compact = width < 525
@@ -521,7 +558,7 @@ class MainWindow(QMainWindow):
             self.card_grid.setRowStretch(1, 0 if compact else 1)
             self.card_grid.setRowStretch(2, 1 if compact else 0)
             self.portrait_surface.lower()
-        rail_width = max(238, min(286, round(width * .40)))
+        rail_width = max(228, min(360, round(width * .38)))
         if compact:
             for widget in (self.gear_area, self.profile):
                 widget.setMinimumWidth(0)
@@ -529,9 +566,10 @@ class MainWindow(QMainWindow):
         else:
             self.gear_area.setFixedWidth(rail_width)
             self.profile.setFixedWidth(rail_width)
-        self.collection.setMaximumWidth(220)
+        self.collection.setMinimumWidth(0 if compact else min(220, width - rail_width - 40))
+        self.collection.setMaximumWidth(236)
         self.portrait_surface.setMinimumHeight(366 if compact else 495)
-        self.portrait_layout.setContentsMargins(8, 8, 8 if compact else round(width * .24), 8)
+        self.portrait_layout.setContentsMargins(8, 8, 8 if compact else round(width * .16), 8)
 
     def navigate(self, index):
         self.pages.setCurrentIndex(index)
@@ -680,7 +718,7 @@ class MainWindow(QMainWindow):
             else:
                 for index, (key, value) in enumerate(effects.items()):
                     text = f"{value:.2f}%" if isinstance(value, (int, float)) else str(value)
-                    fields.addWidget(label(LABELS.get(key, key)), index, 0)
+                    fields.addWidget(label(LABELS.get(key, key), "gearEffect"), index, 0)
                     amount = label(text, "gearValue")
                     amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                     fields.addWidget(amount, index, 1)
@@ -973,6 +1011,7 @@ class MainWindow(QMainWindow):
                     animation = asset.idle
                 self.portrait_stack.setCurrentWidget(self.spine_preview)
                 self.spine_preview.display_asset(asset, runtime, animation)
+                self.gear_backdrop_timer.start()
                 return
             self.set_portrait_note(f"请在「立绘」菜单选择本机的 Spine {asset.version} 播放器。")
 

@@ -19,11 +19,23 @@ PAGE = """<!doctype html><meta charset="utf-8">
 <style>
 html, body, #preview { margin: 0; width: 100%; height: 100%; overflow: hidden; }
 .spine-player { background: transparent !important; }
+#gear-backdrops { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+#gear-backdrops > div { position: absolute; border-radius: 11px; backdrop-filter: blur(11px) saturate(1.12); }
 </style>
 <div id="preview"></div>
+<div id="gear-backdrops" aria-hidden="true"></div>
 <script src="player.js"></script>
 <script>
 const selected = CONFIG;
+const backdrops = document.getElementById("gear-backdrops");
+window.setGearBackdrops = rectangles => {
+    backdrops.replaceChildren(...rectangles.map(([left, top, width, height]) => {
+        const element = document.createElement("div");
+        Object.assign(element.style, {left: `${left}px`, top: `${top}px`,
+                                     width: `${width}px`, height: `${height}px`});
+        return element;
+    }));
+};
 window.previewStatus = "loading";
 const config = {
     binaryUrl: "model.skel",
@@ -107,6 +119,17 @@ class SpinePreview(QWebEngineView):
         self.setPage(QWebEnginePage(self.profile, self))
         self.page().setBackgroundColor(QColor(0, 0, 0, 0))
         self.loaded = None
+        self.gear_backdrops = ()
+        self.loadFinished.connect(self.apply_backdrops)
+
+    def set_gear_backdrops(self, rectangles):
+        if rectangles != self.gear_backdrops:
+            self.gear_backdrops = rectangles
+            self.apply_backdrops()
+
+    def apply_backdrops(self):
+        if self.loaded:
+            self.page().runJavaScript(f"window.setGearBackdrops?.({json.dumps(self.gear_backdrops)})")
 
     def display_asset(self, asset, runtime, animation):
         key = (asset.folder, runtime, animation)

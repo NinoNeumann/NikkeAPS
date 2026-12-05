@@ -33,9 +33,16 @@ def apply_theme(window, dark):
         Divider="#353640" if dark else "#DFE0E9",
         Selection="#332C4E" if dark else "#EAE7FA",
         AccentText="#D4CBFF" if dark else "#463A9E",
-        CanvasTop="#292936" if dark else "#FCFBFF",
-        CanvasBottom="#1F202A" if dark else "#E8E6F1",
-        CardOverlay="rgba(35, 36, 47, 237)" if dark else "rgba(255, 255, 255, 236)",
+        CanvasTop="#35334A" if dark else "#FCFBFF",
+        CanvasBottom="#1D1E29" if dark else "#E6E7F4",
+        CardOverlay="rgba(30, 31, 43, 222)" if dark else "rgba(255, 255, 255, 216)",
+        GlassTop="rgba(40, 42, 59, 211)" if dark else "rgba(255, 255, 255, 187)",
+        GlassBottom="rgba(25, 29, 43, 194)" if dark else "rgba(245, 245, 255, 155)",
+        GlassEdge="rgba(218, 213, 255, 68)" if dark else "rgba(255, 255, 255, 238)",
+        GlassRim="rgba(130, 120, 182, 96)" if dark else "rgba(108, 100, 160, 69)",
+        GlassInset="rgba(210, 203, 255, 29)" if dark else "rgba(102, 89, 168, 20)",
+        GlassHover="rgba(207, 198, 255, 125)" if dark else "rgba(112, 97, 190, 129)",
+        CommandFill="#252733" if dark else "#FCFBFE",
     )
     window.setPalette(theme_palette(dark))
     sheet = """
@@ -46,12 +53,18 @@ def apply_theme(window, dark):
         background: @Base; border: 1px solid @Divider; border-radius: 9px;
     }
     QFrame#characterCanvas {
-        background: qlineargradient(x1:0, y1:0, x2:0.8, y2:1, stop:0 @CanvasTop, stop:1 @CanvasBottom);
-        border: 1px solid @Divider; border-radius: 12px;
+        background: qradialgradient(cx:0.37, cy:0.31, radius:0.85, fx:0.37, fy:0.31,
+                                   stop:0 @CanvasTop, stop:1 @CanvasBottom);
+        border: 1px solid @Divider; border-radius: 14px;
     }
-    QFrame#profile, QFrame#gear, QFrame#collectibleBadge, QFrame#skillBadge {
-        background: @CardOverlay; border: 1px solid @Divider; border-radius: 7px;
+    QFrame#profile, QFrame#collectibleBadge, QFrame#skillBadge {
+        background: @CardOverlay; border: 1px solid @Divider; border-radius: 9px;
     }
+    QFrame#gear {
+        background: qlineargradient(x1:0, y1:0, x2:0.95, y2:1, stop:0 @GlassTop, stop:1 @GlassBottom);
+        border: 1px solid @GlassEdge; border-bottom-color: @GlassRim; border-radius: 11px;
+    }
+    QFrame#gear:hover { border-color: @GlassHover; }
     QFrame#gear QLabel { font-size: 12px; }
     QLabel#skillIcon { background: #56516B; border-radius: 7px; }
     QScrollArea#resultScroll, QWidget#resultDetails { background: @Window; }
@@ -68,6 +81,8 @@ def apply_theme(window, dark):
     QLabel[role="characterName"] { font-size: 22px; font-weight: 700; }
     QLabel[role="muted"] { color: @PlaceholderText; }
     QLabel[role="gearTitle"] { font-size: 14px; font-weight: 600; }
+    QLabel[role="gearLevel"] { color: @AccentText; background: @GlassInset; border-radius: 4px; padding: 0 5px; }
+    QLabel[role="gearEffect"] { color: @WindowText; }
     QLabel[role="cardCaption"] { color: @PlaceholderText; font-weight: 600; }
     QLabel[role="cardMetric"] { font-size: 13px; font-weight: 700; color: @AccentText; }
     QLabel[role="gearValue"] { font-weight: 600; color: @AccentText; }
@@ -81,10 +96,11 @@ def apply_theme(window, dark):
     QPushButton { padding: 6px 14px; min-height: 22px; background: @Button; }
     QPushButton:hover { background: @AlternateBase; border-color: @WindowText; }
     QPushButton#gearThumbnail {
-        padding: 2px; min-height: 0; background: @AlternateBase; border: 1px solid @Divider;
+        padding: 2px; min-height: 0; background: @GlassInset; border: 1px solid @GlassRim; border-radius: 8px;
     }
     QPushButton#gearThumbnail:hover, QPushButton#gearThumbnail:focus { border-color: @Highlight; }
-    QPushButton#gearIconChoice { padding: 0; min-height: 17px; min-width: 22px; border-color: @Divider; }
+    QPushButton#gearIconChoice { padding: 0; min-height: 17px; min-width: 22px; background: @GlassInset; border-color: transparent; }
+    QPushButton#gearIconChoice:hover { border-color: @GlassHover; }
     QPushButton:pressed { background: @Highlight; color: @HighlightedText; }
     QPushButton:focus, QLineEdit:focus, QComboBox:focus, QListWidget:focus,
     QPlainTextEdit:focus { border-color: @WindowText; }
@@ -101,8 +117,13 @@ def apply_theme(window, dark):
     QListWidget::item { padding: 7px 9px; border-radius: 4px; }
     QListWidget::item:!selected:hover { background: @AlternateBase; }
     QListWidget::item:selected { background: @Selection; color: @AccentText; }
+    QListWidget#navigation::item:selected, QListWidget#roster::item:selected { border-left: 3px solid @Highlight; }
     QListWidget#equipmentIconChoices::item { padding: 3px; }
     QLineEdit, QComboBox { min-height: 30px; padding: 0 8px; }
+    QComboBox#batchPicker, QLineEdit#roleSearch, QPushButton#resultCommand {
+        background: @CommandFill; border: 1px solid @Divider; border-radius: 7px;
+    }
+    QPushButton#resultCommand:hover, QComboBox#batchPicker:focus, QLineEdit#roleSearch:focus { border-color: @Highlight; }
     QComboBox#portraitControl, QPushButton#portraitMenu { min-height: 24px; padding: 0 7px; }
     """
     for token in sorted(colors, key=len, reverse=True):

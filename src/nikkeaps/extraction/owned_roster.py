@@ -83,6 +83,9 @@ class OwnedRoster:
             cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)[4:26, 3:22]
             for path in OCR_RESOURCES.glob('element-*.png')
         ]
+        self.next_arrow = cv2.imdecode(
+            np.fromfile(OCR_RESOURCES / 'detail-next-arrow.png', dtype=np.uint8), cv2.IMREAD_GRAYSCALE
+        )
         self.order_button = None
         self.search_field = None
 
@@ -266,12 +269,31 @@ class OwnedRoster:
     def open_next(self):
         """Click the detail arrow from an already confirmed equipment page."""
         self.desktop.detail_frame()
-        # The glyph appears on the right while the cursor is over the arrow.
         self.desktop.move(1770, 446)
-        time.sleep(.10)
-        frame = self.desktop.shot()
-        area = np.asarray(frame.convert('L'))[423:463, 1754:1781]
-        if np.count_nonzero((area > 125) & (area < 220)) < 100:
-            return False
-        self.desktop.click(1770, 446)
-        return True
+        previous = None
+        deadline = time.perf_counter() + 1.4
+        while time.perf_counter() < deadline:
+            frame = self.desktop.shot()
+            point = self.arrow_point(frame)
+            if point is not None and point == previous:
+                self.desktop.click(*point, .08)
+                return frame, point
+            previous = point
+            time.sleep(.10)
+        return None
+
+    def arrow_point(self, image):
+        area = np.asarray(image.convert('L'))[397:489, 1748:1785]
+        scores = cv2.matchTemplate(area, self.next_arrow, cv2.TM_CCOEFF_NORMED)
+        _, score, _, (x, y) = cv2.minMaxLoc(scores)
+        if score < .91:
+            return None
+        height, width = self.next_arrow.shape
+        return 1748 + x + width // 2, 397 + y + height // 2
+
+    @staticmethod
+    def sidebar_changed(before, after):
+        box = (1618, 255, 1744, 309)
+        first = np.asarray(before.crop(box).convert('L'), dtype=np.int16)
+        second = np.asarray(after.crop(box).convert('L'), dtype=np.int16)
+        return float(np.abs(first - second).mean()) > 7

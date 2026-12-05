@@ -92,6 +92,8 @@ class OwnedImportTests(unittest.TestCase):
         roster = Mock()
         old, updated = object(), object()
         match = PortraitMatch("c225", "红莲：暗影", "skin01.png", .95, .31)
+        roster.open_next.return_value = (old, (1767, 444))
+        roster.sidebar_changed.side_effect = lambda previous, current: current is updated
         roster.desktop.shot.side_effect = [old, updated]
         roster.desktop.detail_frame.return_value = updated
         roster.read_name.side_effect = lambda image, *args: "红莲" if image is old else "暗影"

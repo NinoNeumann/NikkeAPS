@@ -233,11 +233,14 @@ def confirm_portrait_name(roster, detail, match, known_names, excluded=None):
         fragment = clean_template_name(reading or '')
         if not fragment or (excluded and fragment in clean_template_name(excluded)):
             continue
-        if fragment == mapped:
-            return reading
-        if len(fragment) >= 2 and fragment in mapped:
-            if not match.face_only or {name for name in known_names if fragment in name} == {mapped}:
-                return reading
+        if fragment != mapped and (len(fragment) < 2 or fragment not in mapped):
+            continue
+        # After an arrow click the previous and following roles can share a
+        # base name. A clipped name has to distinguish the expected variant.
+        if excluded is not None or (match.face_only and fragment != mapped):
+            if {name for name in known_names if fragment in name} != {mapped}:
+                continue
+        return reading
     return None
 
 
@@ -250,11 +253,17 @@ def advance_in_detail(roster, match, card, known_names, previous_name):
             return None, None
     if match is None and expected_caption is None:
         return None, None
-    if not roster.open_next():
+    previous = roster.open_next()
+    if previous is None:
+        print('详情切换：箭头尚未稳定，返回角色列表定位', flush=True)
         return None, None
-    until = time.perf_counter() + 2.5
+    original, point = previous
+    started = time.perf_counter()
+    until = started + 3.4
+    changed, clicked_again = False, False
     while time.perf_counter() < until:
         image = roster.desktop.shot()
+        changed = changed or roster.sidebar_changed(original, image)
         reading = confirm_portrait_name(roster, image, match, known_names, excluded=previous_name)
         if reading:
             image = roster.desktop.detail_frame()
@@ -270,5 +279,11 @@ def advance_in_detail(roster, match, card, known_names, previous_name):
                     return None, None
                 if full_name == expected_caption:
                     return image, None
+        if (not changed and not clicked_again and time.perf_counter() - started >= .9
+                and roster.arrow_point(image) == point):
+            roster.desktop.click(*point, .08)
+            clicked_again = True
         time.sleep(.075)
+    reason = '页面有变化，目标身份未通过核对' if changed else '点击后页面未切换'
+    print(f'详情切换：{reason}，返回角色列表定位', flush=True)
     return None, None

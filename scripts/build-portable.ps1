@@ -23,9 +23,7 @@ try {
     Copy-Item -LiteralPath '练度模板.xlsx', '启动设置示例.json', 'README.md', 'CONTRIBUTING.md' -Destination $bundle
     $bundleDocs = New-Item -ItemType Directory -Path (Join-Path $bundle 'docs') -Force
     Copy-Item -LiteralPath 'docs/首次使用说明.txt', 'docs/使用指南.md' -Destination $bundleDocs.FullName
-    Copy-Item -LiteralPath 'docs/screenshots' -Destination $bundleDocs.FullName -Recurse -Force
-    $readmeBrand = New-Item -ItemType Directory -Path (Join-Path $bundle 'src/nikkeaps/resources/branding') -Force
-    Copy-Item -LiteralPath 'src/nikkeaps/resources/branding/nikkeaps.png' -Destination $readmeBrand.FullName
+    Copy-Item -LiteralPath 'docs/screenshots', 'docs/branding' -Destination $bundleDocs.FullName -Recurse -Force
     $zip = Join-Path $dist 'NikkeAPS-Windows-x64.zip'
     Compress-Archive -Path $bundle -DestinationPath $zip -Force
     Get-FileHash -LiteralPath $zip -Algorithm SHA256

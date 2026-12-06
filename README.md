@@ -1,8 +1,7 @@
-<p align="center">
-  <img src="src/nikkeaps/resources/branding/nikkeaps.png" width="88" alt="NikkeAPS 图标">
-</p>
-
-<h1 align="center">NikkeAPS</h1>
+<h1 align="center">
+  <img src="docs/branding/nikkeaps.svg" width="44" height="46" align="texttop" alt="">
+  &nbsp;NikkeAPS
+</h1>
 
 <p align="center">《胜利女神：新的希望》Windows PC 国服的练度采集与角色图鉴。</p>
 

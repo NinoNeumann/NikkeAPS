@@ -21,12 +21,31 @@ class EquipmentDisplayTests(unittest.TestCase):
         for readings, expected in (
             ([("00", .99), ("00", .98)], 0),
             ([("04", .99), ("05", .99)], None),
-            ([("05", .89), ("05", .99)], None),
+            ([("01", .99), ValueError("单行文字未识别")], None),
+            ([("O1", .89), ("1", .88)], None),
         ):
             with self.subTest(readings=readings), patch.object(reader, "line", side_effect=readings):
                 evidence = {"close": [1048, 92]}
                 reader.confirm_equipment_level(image, image, evidence, evidence)
                 self.assertEqual(EquipmentEvidence(None, None, evidence).level, expected)
+                self.assertNotIn("equipment_level_review", evidence)
+
+    def test_weak_level_reads_keep_highest_scoring_valid_candidate_with_review(self):
+        reader = FastEquipmentOCR(None, None)
+        image = Image.new("RGB", (1793, 800))
+        for readings, expected, score in (
+            ([("01", .86), ("07", .84)], 1, .86),
+            ([("04", .89), ("05", .99)], 5, .99),
+            ([("01", .85), ValueError("单行文字未识别")], 1, .85),
+            ([("00", .88), ("01", .88)], 1, .88),
+        ):
+            with self.subTest(readings=readings), patch.object(reader, "line", side_effect=readings):
+                evidence = {"close": [1048, 92]}
+                reader.confirm_equipment_level(image, image, evidence, evidence)
+                self.assertEqual(evidence["equipment_level"], expected)
+                self.assertEqual(evidence["equipment_level_score"], score)
+                self.assertIn(f"{expected:02d}（置信度 {score:.1%}）", evidence["equipment_level_review"])
+                self.assertEqual(len(evidence["equipment_level_candidates"]), 2)
 
     def test_matching_returns_catalog_art_and_rejects_ambiguous_matches(self):
         def artwork(seed, name):

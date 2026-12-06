@@ -38,7 +38,7 @@ def main():
                     count+=1
                     if args.save_equipment_levels:
                         reader.confirm_equipment_level(image,image,metadata,metadata)
-                        if 'equipment_level' in metadata:
+                        if 'equipment_level' in metadata and 'equipment_level_review' not in metadata:
                             destination=folder/f'{slot}.json'
                             previous=read_object(destination)
                             if type(previous.get('equipment_level')) is not int:

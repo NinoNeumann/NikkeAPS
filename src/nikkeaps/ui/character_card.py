@@ -420,6 +420,12 @@ class CharacterCard(QFrame):
             level = evidence.level if evidence is not None else None
             level_label = self.gear_levels[slot]
             level_text = f"装备等级 {level:02d}" if level is not None else "等级未识别"
+            review = evidence.metadata.get("equipment_level_review") if level is not None else None
+            if isinstance(review, str) and review and not unequipped:
+                level_text += "（待核实）"
+                level_label.setToolTip(review)
+            else:
+                level_label.setToolTip("")
             level_label.setText("未装备" if unequipped else level_text)
             level_label.setVisible(collected)
             self.screenshots[slot] = (evidence.panel or evidence.tile) if evidence is not None else None

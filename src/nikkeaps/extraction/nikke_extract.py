@@ -14,7 +14,7 @@ import zipfile
 from lxml import etree as ET
 from decimal import Decimal
 
-from ..data import EQUIPMENT_PANEL_BOX
+from ..data import EQUIPMENT_PANEL_BOX, SLOTS as SLOT_NAMES, read_object
 from ..paths import WORKBOOK_TEMPLATE, application_root
 
 FIELDS = ['优越', '攻击', '装弹', '暴伤', '暴率', '蓄速', '蓄伤', '命中', '防御']
@@ -495,6 +495,13 @@ class Desktop:
         raise RuntimeError('快速词条校验失败，停止: '+last)
 
 
+def saved_level_issues(folder, name):
+    for slot, label in SLOT_NAMES.items():
+        review = read_object(folder / f'{slot}.json').get('equipment_level_review')
+        if review:
+            yield {'role': name, 'error': f'{label}：{review}'}
+
+
 def main():
     p=argparse.ArgumentParser(description='NIKKE 装备词条本地OCR采集，保留原表')
     p.add_argument('--workbook',default=DEFAULT_BOOK)
@@ -545,6 +552,7 @@ def main():
                     record={slot:desk.equipment(j,allowed,folder) for j,slot in enumerate(SLOTS)}
                     desk.detail_ready()
                     records[name]=record
+                    errors.extend(saved_level_issues(folder, name))
                     atomic_json(run/'records.json',records)
                     export_book(args.workbook,output,records,args.overwrite)
                     atomic_json(folder/'耗时.json',{'seconds':time.perf_counter()-t0})
@@ -576,6 +584,7 @@ def main():
                             after,_,_=desk.role(roles)
                             if after!=name: raise RuntimeError('采集前后角色身份不一致，停止')
                         records[name]=record
+                        errors.extend(saved_level_issues(folder, name))
                         atomic_json(run/'records.json',records)
                         export_book(args.workbook,output,records,args.overwrite)
                     except ValueError as e:

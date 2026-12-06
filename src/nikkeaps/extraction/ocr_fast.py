@@ -56,11 +56,24 @@ class FastEquipmentOCR:
         return None
 
     def confirm_equipment_level(self, first, second, first_metadata, second_metadata, confidence=.90):
-        first_level = self.read_equipment_level(first, first_metadata, confidence)
-        second_level = self.read_equipment_level(second, second_metadata, confidence, scale=4)
-        if first_level is not None and second_level is not None and first_level[0] == second_level[0]:
+        first_level = self.read_equipment_level(first, first_metadata, 0)
+        second_level = self.read_equipment_level(second, second_metadata, 0, scale=4)
+        if (first_level is not None and second_level is not None and first_level[0] == second_level[0]
+                and min(first_level[1], second_level[1]) >= confidence):
             second_metadata["equipment_level"] = second_level[0]
             second_metadata["equipment_level_score"] = min(first_level[1], second_level[1])
+            return
+
+        # The second frame wins a tie. Preserve both reads for later review.
+        candidates = [reading for reading in (second_level, first_level) if reading is not None]
+        if any(score < confidence for _, score in candidates):
+            level, score = max(candidates, key=lambda reading: reading[1])
+            second_metadata["equipment_level"] = level
+            second_metadata["equipment_level_score"] = score
+            second_metadata["equipment_level_candidates"] = [first_level, second_level]
+            second_metadata["equipment_level_review"] = (
+                f"装备等级采用 Top 1：{level:02d}（置信度 {score:.1%}），可能有误，待核实"
+            )
 
     def locate(self,image):
         gray=cv2.cvtColor(np.asarray(image),cv2.COLOR_RGB2GRAY)

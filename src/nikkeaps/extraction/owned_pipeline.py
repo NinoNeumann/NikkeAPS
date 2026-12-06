@@ -9,7 +9,7 @@ import time
 import cv2
 import numpy as np
 
-from ..data import EQUIPMENT_PANEL_BOX
+from ..data import EQUIPMENT_PANEL_BOX, SLOTS as SLOT_NAMES
 from ..paths import OCR_RESOURCES
 from .character_progress import read_collectible, read_skill_levels, shift_box
 from .nikke_extract import SLOTS, SLOT_POINTS, atomic_json, equipment_icon_crop, make_reader
@@ -142,6 +142,8 @@ class OwnedPipeline:
                 equipment_icon_crop(role.detail, i, role.offset).save(role.folder / f'{slot}-icon.png')
                 if 'equipment_level' not in info:
                     issues.append(f'{slot}：装备等级未识别')
+                elif review := info.get('equipment_level_review'):
+                    issues.append(f'{SLOT_NAMES[slot]}：{review}')
 
         for key, image, region in (
             ('skills', '技能', (1488, 517, 1751, 717)),

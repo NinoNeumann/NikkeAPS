@@ -8,7 +8,7 @@ import time
 import cv2
 import numpy as np
 from PIL import Image
-from ..data import EQUIPMENT_PANEL_BOX
+from ..data import EQUIPMENT_PANEL_BOX, SLOTS as SLOT_NAMES
 from ..paths import OCR_RESOURCES, application_root
 from .character_progress import (COLLECTIBLE_BACK, COLLECTIBLE_ENTRY, COLLECTIBLE_PANEL,
                                  EQUIPMENT_TAB, SKILL_PANEL, SKILL_TAB, empty_collectible_badge,
@@ -500,6 +500,10 @@ class FastDesktop(Desktop):
                 'modal_retries':[{'slot':e['slot'],'at_s':e['at']-start}
                                  for e in self.modal_retries[retry_start:]],
                 'navigation_mode':navigation}
+        level_reviews = [f'{SLOT_NAMES[slot]}：{meta["equipment_level_review"]}'
+                         for slot, meta in zip(SLOTS, metas) if meta.get('equipment_level_review')]
+        if level_reviews:
+            timing['equipment_level_reviews'] = level_reviews
         # End timestamp precedes only evidence saving, exporting and return UI.
         atomic_json(folder/'耗时.json',timing)
         for index, (slot, image, meta) in enumerate(zip(SLOTS, frames, metas)):
@@ -715,6 +719,8 @@ def main():
         for future in exports:
             try: future.result()
             except Exception as e: errors.append({'写表失败':str(e)})
+        errors.extend({'role': measure['role'], 'error': review}
+                      for measure in timing for review in measure.get('equipment_level_reviews', ()))
         LAST_REPORT={'已采集':list(records),'未采集':[n for n in selected if n not in records],
                     '待核对':errors,'timing':timing,'大厅入口已验证':bool(desk and getattr(desk,'hall_confirmed',False)),
                     '两秒目标达标':bool(timing) and all(t['under_2s'] for t in timing),

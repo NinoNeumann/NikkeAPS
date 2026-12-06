@@ -14,7 +14,7 @@ from PIL import Image
 
 from nikkeaps.extraction.nikke_extract import DEFAULT_BOOK, SLOTS, SLOT_POINTS, export_book
 from nikkeaps.extraction.oneclick import equipment_heading_offset
-from nikkeaps.extraction.owned_batch import advance_in_detail, confirm_portrait_name
+from nikkeaps.extraction.owned_batch import advance_in_detail, confirm_portrait_name, resolve_owned_name
 from nikkeaps.extraction.owned_pipeline import OwnedPipeline
 from nikkeaps.extraction.owned_roster import Card, character_name, overlap, same_view
 from nikkeaps.extraction.roster_portraits import PortraitMatch, RosterPortraits
@@ -144,6 +144,9 @@ class OwnedImportTests(unittest.TestCase):
         self.assertGreater(candidate.margin, .14)
 
         roster = Mock()
+        detail = object()
+        self.assertEqual(resolve_owned_name(roster, detail, candidate, ()), (candidate.name, detail, None))
+        roster.detail_name.assert_not_called()
         names = {"安克", "安克天真的女仆"}
         roster.read_name.return_value = "安克"
         self.assertIsNone(confirm_portrait_name(roster, object(), candidate, names))
@@ -153,6 +156,15 @@ class OwnedImportTests(unittest.TestCase):
         self.assertIsNone(confirm_portrait_name(roster, object(), unnamed_ahead, names))
         roster.read_name.return_value = "安克：天真的女仆"
         self.assertEqual(confirm_portrait_name(roster, object(), unnamed_ahead, names), "安克：天真的女仆")
+
+    def test_owned_identity_reads_nameplate_if_no_portrait_and_protects_existing_roles(self):
+        roster = Mock()
+        detail, nameplate = object(), object()
+        roster.detail_name.return_value = ("鲁德米拉", detail, nameplate)
+        self.assertEqual(resolve_owned_name(roster, object(), None, ()), ("鲁德米拉", detail, nameplate))
+        match = PortraitMatch("c190", "鲁德米拉", "portrait.png", .83, .15, passes_threshold=False)
+        with self.assertRaisesRegex(ValueError, "名称与已确认的角色重复"):
+            resolve_owned_name(roster, detail, match, ("鲁德米拉",))
 
     def test_game_can_capture_the_next_role_while_ocr_is_busy(self):
         desktop = Mock()

@@ -21,6 +21,16 @@ def clean_template_name(name):
     return re.sub(r'[^\u3400-\u9fffA-Za-z0-9]', '', name).casefold()
 
 
+def resolve_owned_name(roster, detail, match, used_names):
+    if match is not None:
+        name, name_evidence = match.name, None
+    else:
+        name, detail, name_evidence = roster.detail_name(detail)
+    if name in used_names:
+        raise ValueError(f'名称与已确认的角色重复：{name}')
+    return name, detail, name_evidence
+
+
 def export_owned(args, run, workbook, template_roles, pipeline):
     aliases = {}
     for role, positions in template_roles.items():
@@ -130,7 +140,7 @@ def run_owned(desktop, workbook, template_roles, allowed, run, wall_start):
             if index + 1 < len(targets):
                 next_card = locations[targets[index + 1] - 1][1]
                 upcoming = artwork.submit(portraits.match, next_card.art)
-            detail, reading, name_evidence = None, None, None
+            detail, reading = None, None
             if in_detail and previous_order == number - 1:
                 match = match_job.result()
                 try:
@@ -156,13 +166,7 @@ def run_owned(desktop, workbook, template_roles, allowed, run, wall_start):
             in_detail = True
             match = match_job.result()
             try:
-                reading = reading or confirm_portrait_name(roster, detail, match, known_names)
-                if reading and match:
-                    name = match.name
-                else:
-                    name, detail, name_evidence = roster.detail_name(detail)
-                if name in ordered.values():
-                    raise ValueError(f'名称与已确认的角色重复：{name}')
+                name, detail, name_evidence = resolve_owned_name(roster, detail, match, ordered.values())
             except ValueError as error:
                 detail.save(run / f'{number:03d}-身份待核对.png')
                 reason = str(error)
@@ -184,12 +188,17 @@ def run_owned(desktop, workbook, template_roles, allowed, run, wall_start):
                 ordered[number] = name
                 folder = run / f'{number:03d}-{name}'
                 folder.mkdir()
-                if match and reading:
-                    atomic_json(folder / '头像身份.json', {**asdict(match), '文字核对': reading})
+                identity = '完整名牌'
+                if match is not None:
+                    identity = '头像与名牌' if reading else '头像 Top 1'
+                    evidence = asdict(match)
+                    if reading:
+                        evidence['文字核对'] = reading
+                    atomic_json(folder / '头像身份.json', evidence)
                 if name_evidence is not None:
                     name_evidence.save(folder / '完整名牌.png')
                 pipeline.capture(number, name, folder, detail, started=started, navigation=navigation,
-                                 identity='头像与名牌' if match and reading else '完整名牌')
+                                 identity=identity)
                 previous_order, previous_name = number, name
     except (Exception, KeyboardInterrupt) as error:
         reason = f'{stage}：{type(error).__name__}: {error}'

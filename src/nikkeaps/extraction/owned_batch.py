@@ -96,10 +96,17 @@ def locate_row(roster, plan, target, view=None):
         delta = target - candidates[0]
         if delta == 0:
             raise RuntimeError('角色列表的位置与已确认名单不一致')
-        steps = (1 if delta < 0 else -1) * (12 if abs(delta) > 4 else 2)
-        following = roster.scroll(steps)
+        direction = 1 if delta < 0 else -1
+        following = roster.scroll(direction * (12 if abs(delta) > 4 else 2))
         if same_view(shown, following[1]):
-            raise RuntimeError('无法滚动到计划中的角色位置')
+            # Returning from details can leave the first wheel input unhandled.
+            # Send a smaller step over a visible card before declaring a stall.
+            visible = following[1][0]
+            following = roster.scroll(direction, point=visible[len(visible) // 2].point)
+            if same_view(shown, following[1]):
+                raise RuntimeError(
+                    f'无法滚动到计划中的角色位置（当前第 {candidates[0] + 1} 行，目标第 {target + 1} 行）'
+                )
         view = following
     raise RuntimeError('无法重新定位到角色列表中的目标行')
 

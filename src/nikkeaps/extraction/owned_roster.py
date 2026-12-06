@@ -195,8 +195,8 @@ class OwnedRoster:
             time.sleep(.09)
         raise RuntimeError(f'无法确认角色列表已稳定：{reason}')
 
-    def scroll(self, steps):
-        self.desktop.move(470, 660)
+    def scroll(self, steps, *, point=(470, 660)):
+        self.desktop.move(*point)
         self.desktop.pg.scroll(steps)
         time.sleep(.21)
         return self.viewport()

@@ -14,7 +14,7 @@ from PIL import Image
 
 from nikkeaps.extraction.nikke_extract import DEFAULT_BOOK, SLOTS, SLOT_POINTS, export_book
 from nikkeaps.extraction.oneclick import equipment_heading_offset
-from nikkeaps.extraction.owned_batch import advance_in_detail, confirm_portrait_name, resolve_owned_name
+from nikkeaps.extraction.owned_batch import advance_in_detail, confirm_portrait_name, locate_row, resolve_owned_name
 from nikkeaps.extraction.owned_pipeline import OwnedPipeline
 from nikkeaps.extraction.owned_roster import Card, character_name, overlap, same_view
 from nikkeaps.extraction.roster_portraits import PortraitMatch, RosterPortraits
@@ -41,6 +41,25 @@ class OwnedImportTests(unittest.TestCase):
         self.assertFalse(same_view(first, second))
         with self.assertRaises(RuntimeError):
             overlap(first, [row(200, 490)])
+
+    def test_locating_a_row_retries_an_unchanged_view_over_a_visible_card(self):
+        art = np.zeros((60, 49), dtype=np.uint8)
+        plan = [
+            (Card(0, 66, 516, np.full((24, 24, 3), value, dtype=np.int16), art),)
+            for value in (20, 60, 100, 140)
+        ]
+        current = (None, [plan[0]])
+        target = (None, [plan[3]])
+        roster = Mock()
+        roster.scroll.side_effect = [current, target]
+
+        self.assertEqual(locate_row(roster, plan, 3, current), (target, plan[3]))
+        self.assertEqual(roster.scroll.call_args_list[0].args, (-2,))
+        roster.scroll.assert_called_with(-1, point=plan[0][0].point)
+
+        roster.scroll.side_effect = [current, current]
+        with self.assertRaisesRegex(RuntimeError, '当前第 1 行，目标第 4 行'):
+            locate_row(roster, plan, 3, current)
 
     def test_template_outside_character_can_export_on_its_own(self):
         row = supplemental_row(155, "产品08", {"head": {}}, {"head": {"kind": "unequipped"}},

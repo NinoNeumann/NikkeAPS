@@ -1,8 +1,10 @@
 """Fluent application shell and coordination between the desktop pages."""
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 from qfluentwidgets import FluentIcon, FluentWindow, setThemeColor
 
 from ..data import find_batches
+from ..paths import APP_ICON
 from .desktop_theme import apply_system_theme
 from .pages.extract import ExtractPage
 from .pages.home import HomePage
@@ -14,6 +16,7 @@ class MainWindow(FluentWindow):
     def __init__(self, root):
         super().__init__()
         self.setWindowTitle("NikkeAPS")
+        self.setWindowIcon(QIcon(str(APP_ICON)))
         self.resize(1180, 805)
         self.setMinimumSize(880, 630)
         self.setMicaEffectEnabled(False)

@@ -1,0 +1,37 @@
+name: 问题反馈
+description: 反馈启动、采集、OCR、导出或界面问题
+body:
+  - type: markdown
+    attributes:
+      value: 提交截图或日志前，请移除账号、UID、本机路径和其他个人信息。
+  - type: input
+    id: version
+    attributes:
+      label: NikkeAPS 版本或提交
+      description: 请说明使用源码版或便携版，并附可确定的版本号或提交哈希。
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 请说明 Windows 版本、采集范围，以及源码版的 Python 版本。截图识别问题可补充客户端语言、窗口分辨率和缩放。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤
+      description: 请说明从哪个页面开始，以及每一步的操作。
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 预期与实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 脱敏后的日志或截图

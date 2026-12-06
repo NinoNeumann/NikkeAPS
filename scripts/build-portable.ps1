@@ -13,14 +13,18 @@ try {
     & $python -m PyInstaller --noconfirm --onedir --windowed --name NikkeAPS `
         --distpath $dist --workpath (Join-Path $buildRoot 'work') --specpath $buildRoot `
         --paths (Join-Path $repo 'src') `
+        --icon (Join-Path $repo 'src/nikkeaps/resources/branding/nikkeaps.ico') `
         --add-data ((Join-Path $repo 'src/nikkeaps/resources') + ':nikkeaps/resources') `
         --collect-data rapidocr --collect-data qfluentwidgets desktop_app.py
     if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed.' }
 
     $bundle = Join-Path $dist 'NikkeAPS'
-    Copy-Item -LiteralPath '练度模板.xlsx', '启动设置示例.json', 'README.md' -Destination $bundle
+    Copy-Item -LiteralPath '练度模板.xlsx', '启动设置示例.json', 'README.md', 'CONTRIBUTING.md' -Destination $bundle
     $bundleDocs = New-Item -ItemType Directory -Path (Join-Path $bundle 'docs') -Force
-    Copy-Item -LiteralPath 'docs/首次使用说明.txt' -Destination $bundleDocs.FullName
+    Copy-Item -LiteralPath 'docs/首次使用说明.txt', 'docs/使用指南.md' -Destination $bundleDocs.FullName
+    Copy-Item -LiteralPath 'docs/screenshots' -Destination $bundleDocs.FullName -Recurse -Force
+    $readmeBrand = New-Item -ItemType Directory -Path (Join-Path $bundle 'src/nikkeaps/resources/branding') -Force
+    Copy-Item -LiteralPath 'src/nikkeaps/resources/branding/nikkeaps.png' -Destination $readmeBrand.FullName
     $equipment = Get-ChildItem -Path 'outputs/game_assets/*/07_装备图标/装备图标_72张.zip' -File |
         Sort-Object FullName -Descending | Select-Object -First 1
     if ($equipment) { Copy-Item -LiteralPath $equipment.FullName -Destination $bundle }

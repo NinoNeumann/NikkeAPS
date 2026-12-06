@@ -6,6 +6,7 @@ import sys
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
 OCR_RESOURCES = PACKAGE_ROOT / "resources" / "ocr"
+APP_ICON = PACKAGE_ROOT / "resources" / "branding" / "nikkeaps.png"
 WORKBOOK_TEMPLATE = "练度模板.xlsx"
 
 

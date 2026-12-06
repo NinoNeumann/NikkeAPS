@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .data import read_object, roster_folders
+from .media.gallery_traits import BADGE_CACHE, RoleTraits, role_traits, saved_badges
 
 
 @dataclass(frozen=True)
@@ -12,11 +13,17 @@ class OwnedRole:
     skills: str
     collection: str
     collection_group: str
+    traits: RoleTraits
 
 
-def read_gallery(batch, artwork):
+def read_gallery(batch, artwork, profiles=None):
     records = read_object(batch / "records.json")
     folders = roster_folders(batch, records)
+    profiles = profiles or {}
+    try:
+        badges = read_object(batch / BADGE_CACHE)
+    except (OSError, ValueError):
+        badges = {}
     for name in records:
         matches = folders.get(name, ())
         evidence, progress = {}, {}
@@ -38,7 +45,17 @@ def read_gallery(batch, artwork):
         for slot in ("skill1", "skill2", "burst"):
             level = levels.get(slot) if isinstance(levels, dict) else None
             skills.append(str(level) if type(level) is int and 1 <= level <= 10 else "—")
-        yield OwnedRole(name, portrait, "技能 " + " / ".join(skills), description, group)
+        traits = badges.get(name)
+        if not isinstance(traits, dict):
+            traits = {}
+            if len(matches) == 1:
+                path = matches[0] / "角色.png"
+                try:
+                    traits = saved_badges(path, path.stat().st_mtime_ns)
+                except OSError:
+                    pass
+        yield OwnedRole(name, portrait, "技能 " + " / ".join(skills), description, group,
+                        role_traits(traits, profiles.get(name, {}), evidence.get("character_id")))
 
 
 def collection_summary(collectible):

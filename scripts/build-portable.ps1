@@ -58,6 +58,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Roster portrait library export failed.' }
     & $python -c 'import sys; from pathlib import Path; from nikkeaps.media.gallery_portraits import pack_gallery_portraits; pack_gallery_portraits(Path.cwd(), Path(sys.argv[1]))' $bundle
     if ($LASTEXITCODE -ne 0) { throw 'Gallery portrait library export failed.' }
+    $traits = Get-ChildItem -Path 'outputs/game_assets/*/角色图鉴职业核验.json' -File |
+        Sort-Object FullName -Descending | Select-Object -First 1
+    if ($traits) { Copy-Item -LiteralPath $traits.FullName -Destination $bundle }
     $zip = Join-Path $dist 'NikkeAPS-Windows-x64.zip'
     Compress-Archive -Path $bundle -DestinationPath $zip -Force
     Get-FileHash -LiteralPath $zip -Algorithm SHA256

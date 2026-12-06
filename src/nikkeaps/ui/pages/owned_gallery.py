@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from qfluentwidgets import CaptionLabel, ComboBox, SearchLineEdit, isDarkTheme, qconfig
 
 from ...media.gallery_portraits import GalleryArtwork, portrait_name_key
+from ...media.gallery_traits import BURSTS, CLASSES, ELEMENTS, RARITIES, gallery_profiles
 from ...owned_gallery import read_gallery
 from ..components import label, page_layout
 
@@ -18,7 +19,11 @@ COLLECTION_FILTERS = (
     ("所有收藏品状态", None), ("普通收藏品", "doll"), ("专用珍藏品", "treasure"),
     ("未装备收藏品", "empty"), ("收藏品待确认", "unknown"),
 )
-CARD_HEIGHT = 232
+TRAIT_FILTERS = (
+    ("rarity", "稀有度", RARITIES), ("element", "属性", ELEMENTS),
+    ("profession", "职业", CLASSES), ("burst", "爆裂阶段", BURSTS),
+)
+CARD_HEIGHT = 272
 
 
 @lru_cache(maxsize=192)
@@ -48,7 +53,7 @@ class GalleryCardDelegate(QStyledItemDelegate):
         painter.fillPath(outline, QColor("#2B2934" if dark else "#FBFAFD"))
         painter.setClipPath(outline)
 
-        artwork = QRectF(rect.x(), rect.y(), rect.width(), rect.height() - 72)
+        artwork = QRectF(rect.x(), rect.y(), rect.width(), rect.height() - 112)
         gradient = QLinearGradient(artwork.topLeft(), artwork.bottomRight())
         gradient.setColorAt(0, QColor("#443857" if dark else "#ECE7F7"))
         gradient.setColorAt(1, QColor("#262333" if dark else "#DADDEB"))
@@ -77,8 +82,10 @@ class GalleryCardDelegate(QStyledItemDelegate):
         detail_font.setPixelSize(12)
         painter.setFont(detail_font)
         painter.setPen(QColor("#C4BFD3" if dark else "#615A70"))
-        painter.drawText(QRectF(x, y + 23, width, 17), Qt.AlignmentFlag.AlignVCenter, role.skills)
-        painter.drawText(QRectF(x, y + 40, width, 17), Qt.AlignmentFlag.AlignVCenter, role.collection)
+        lines = (role.traits.rarity_element, role.traits.class_burst, role.skills, role.collection)
+        for row, line in enumerate(lines):
+            text = painter.fontMetrics().elidedText(line, Qt.TextElideMode.ElideRight, int(width))
+            painter.drawText(QRectF(x, y + 23 + row * 17, width, 17), Qt.AlignmentFlag.AlignVCenter, text)
         painter.setClipping(False)
         border = "#B3A0F2" if dark else "#6A55B5"
         if not (selected or hovered):
@@ -98,6 +105,7 @@ class OwnedGalleryPage(QWidget):
         self.total = 0
         self.entries = []
         self.artwork = None
+        self.profiles = None
         self.collator = QCollator(QLocale("zh_CN"))
         page = page_layout(self, "已拥有角色")
 
@@ -116,6 +124,21 @@ class OwnedGalleryPage(QWidget):
         self.sort_order.setAccessibleName("图鉴排序")
         controls.addWidget(self.sort_order)
         page.addLayout(controls)
+
+        traits = QHBoxLayout()
+        self.trait_filters = {}
+        for field, title, choices in TRAIT_FILTERS:
+            picker = ComboBox()
+            picker.setAccessibleName(f"{title}筛选")
+            picker.addItem(f"全部{title}")
+            for choice in choices:
+                picker.addItem("全阶段" if choice == "ALL" else choice, userData=choice)
+            picker.addItem("未核实", userData="")
+            picker.currentIndexChanged.connect(self.apply_filters)
+            traits.addWidget(picker)
+            self.trait_filters[field] = picker
+        traits.addStretch()
+        page.addLayout(traits)
         self.count = label(cls=CaptionLabel)
         page.addWidget(self.count)
 
@@ -166,8 +189,9 @@ class OwnedGalleryPage(QWidget):
         else:
             if self.artwork is None:
                 self.artwork = GalleryArtwork(self.root)
+                self.profiles = gallery_profiles(self.root)
             try:
-                self.entries = list(read_gallery(overview.batch, self.artwork))
+                self.entries = list(read_gallery(overview.batch, self.artwork, self.profiles))
                 self.empty.setText("本批次还没有保存角色记录。")
             except (OSError, ValueError) as error:
                 self.empty.setText(f"无法读取本批次角色：{error}")
@@ -178,16 +202,20 @@ class OwnedGalleryPage(QWidget):
     def apply_filters(self):
         query = portrait_name_key(self.search.text())
         group = self.collection_filter.currentData()
+        attributes = {field: picker.currentData() for field, picker in self.trait_filters.items()
+                      if picker.currentIndex() > 0}
         shown = [role for role in self.entries if query in portrait_name_key(role.name)
-                 and (group is None or role.collection_group == group)]
+                 and (group is None or role.collection_group == group)
+                 and all((getattr(role.traits, field) or "") == value for field, value in attributes.items())]
         if self.sort_order.currentIndex() == 1:
             shown.sort(key=lambda role: self.collator.sortKey(role.name))
         self.grid.clear()
         for role in shown:
             item = QListWidgetItem(role.name)
             item.setData(Qt.ItemDataRole.UserRole, role)
-            item.setData(Qt.ItemDataRole.AccessibleTextRole, f"{role.name}，{role.skills}，{role.collection}")
-            item.setToolTip(role.name)
+            details = (role.name, role.traits.rarity_element, role.traits.class_burst, role.skills, role.collection)
+            item.setData(Qt.ItemDataRole.AccessibleTextRole, "，".join(details))
+            item.setToolTip("\n".join(details))
             self.grid.addItem(item)
         self.count.setText(f"显示 {len(shown)} / {self.total} 位 · 单击角色查看练度详情" if self.batch else "")
         self.count.setVisible(self.batch is not None)

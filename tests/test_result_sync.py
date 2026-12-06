@@ -8,6 +8,7 @@ from PySide6.QtTest import QSignalSpy
 from PySide6.QtWidgets import QApplication
 from qfluentwidgets import FluentWindow, isDarkTheme
 
+from nikkeaps.media.gallery_traits import BADGE_CACHE, PROFILE_FILE
 from nikkeaps.ui.main_window import MainWindow
 from nikkeaps.media.spine_assets import BATTLE, STANDING
 
@@ -81,6 +82,12 @@ class ResultSyncTests(unittest.TestCase):
             path = full / folder
             path.mkdir()
             (path / "角色养成.json").write_text(json.dumps({"collectible": item}), encoding="utf-8")
+        badges = {"角色甲": {"rarity": "SSR", "element": "风压", "burst": "II"},
+                  "角色乙": {"rarity": "SR", "element": "燃烧", "burst": "I"}}
+        (full / BADGE_CACHE).write_text(json.dumps(badges), encoding="utf-8")
+        profiles = {"角色甲": {**badges["角色甲"], "profession": "辅助型"},
+                    "角色乙": {**badges["角色乙"], "burst": "III", "profession": "火力型"}}
+        (self.root / PROFILE_FILE).write_text(json.dumps(profiles), encoding="utf-8")
         retry = self.save_batch("20260101-124000", {"角色甲": {}})
         (retry / "完成情况.json").write_text(json.dumps({
             "模式": "按游戏列表全部导入", "账号名单已确认到底": True, "名单总数": 4, "本轮目标数": 1,
@@ -103,6 +110,18 @@ class ResultSyncTests(unittest.TestCase):
         self.assertIs(self.window.stackedWidget.currentWidget(), gallery)
         self.assertEqual(gallery.batch, full)
         self.assertEqual(gallery.grid.count(), 3)
+        for field, value in (("rarity", "SSR"), ("element", "风压"), ("profession", "辅助型"), ("burst", "II")):
+            picker = gallery.trait_filters[field]
+            picker.setCurrentIndex(picker.findData(value))
+        self.assertEqual(gallery.grid.count(), 1)
+        self.assertEqual(gallery.grid.item(0).text(), "角色甲")
+        for picker in gallery.trait_filters.values():
+            picker.setCurrentIndex(0)
+        picker = gallery.trait_filters["profession"]
+        picker.setCurrentIndex(picker.findData(""))
+        self.assertEqual(gallery.grid.count(), 2)
+        self.assertIn("职业未核实", gallery.grid.item(0).toolTip())
+        picker.setCurrentIndex(0)
         gallery.collection_filter.setCurrentIndex(2)
         self.assertEqual(gallery.grid.count(), 1)
         gallery.grid.itemClicked.emit(gallery.grid.item(0))

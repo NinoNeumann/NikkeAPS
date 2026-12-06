@@ -122,6 +122,13 @@ class MyNikkePage(QWidget):
         if index >= 0:
             self.batches.setCurrentIndex(index)
 
+    def select_role(self, name):
+        self.search.clear()
+        matches = self.roles.findItems(name, Qt.MatchFlag.MatchExactly)
+        if matches:
+            self.roles.setCurrentItem(matches[0])
+            self.roles.scrollToItem(matches[0])
+
     def request_retry(self):
         if self.current_batch is not None:
             self.retry_requested.emit(self.current_batch)

@@ -7,6 +7,7 @@ from .desktop_theme import apply_system_theme
 from .pages.extract import ExtractPage
 from .pages.home import HomePage
 from .pages.my_nikke import MyNikkePage
+from .pages.owned_gallery import OwnedGalleryPage
 
 
 class MainWindow(FluentWindow):
@@ -21,15 +22,18 @@ class MainWindow(FluentWindow):
 
         self.home = HomePage()
         self.extract = ExtractPage(root)
+        self.gallery = OwnedGalleryPage(root)
         self.results = MyNikkePage(root)
         self.addSubInterface(self.home, FluentIcon.HOME, "首页", isTransparent=True)
         self.addSubInterface(self.extract, FluentIcon.CAMERA, "练度提取", isTransparent=True)
+        self.addSubInterface(self.gallery, FluentIcon.TILES, "已拥有角色", isTransparent=True)
         self.addSubInterface(self.results, FluentIcon.PEOPLE, "我的 NIKKE", isTransparent=True)
         self.navigationInterface.setExpandWidth(172)
         self.navigationInterface.expand(useAni=False)
 
         self.home.extract_requested.connect(self.open_extract)
-        self.home.results_requested.connect(self.open_latest)
+        self.home.results_requested.connect(self.open_owned_from_home)
+        self.gallery.role_requested.connect(self.open_gallery_role)
         self.results.refresh_requested.connect(self.refresh_results)
         self.results.retry_requested.connect(self.retry_owned)
         self.extract.browse_requested.connect(self.open_run_results)
@@ -46,7 +50,7 @@ class MainWindow(FluentWindow):
 
     def page_changed(self, index):
         page = self.stackedWidget.widget(index)
-        if page in (self.home, self.results):
+        if page in (self.home, self.gallery, self.results):
             self.refresh_results()
         self.results.card.set_active(page is self.results)
 
@@ -57,6 +61,18 @@ class MainWindow(FluentWindow):
         self.switchTo(self.results)
         if self.home.batch:
             self.results.select_batch(self.home.batch)
+
+    def open_owned_from_home(self):
+        if self.home.overview:
+            self.switchTo(self.gallery)
+        else:
+            self.open_latest()
+
+    def open_gallery_role(self, name):
+        if self.stackedWidget.currentWidget() is self.gallery and self.gallery.batch is not None:
+            self.results.select_batch(self.gallery.batch)
+            self.results.select_role(name)
+            self.switchTo(self.results)
 
     def open_run_results(self, batch):
         if batch is None:
@@ -76,9 +92,12 @@ class MainWindow(FluentWindow):
             notice = f"无法读取结果目录：{error}"
             self.results.result_summary.setText(notice)
             self.home.set_batches([], error=notice)
+            self.gallery.set_overview(None)
             return
         self.home.set_batches(batches)
         self.results.set_batches(batches, completed_batch)
+        if self.stackedWidget.currentWidget() is self.gallery:
+            self.gallery.set_overview(self.home.overview)
 
     def closeEvent(self, event):
         if self.extract.process is not None:

@@ -1,9 +1,8 @@
 """Summarize the most recent capture that targeted the entire owned roster."""
-from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from .data import SLOTS, read_object
+from .data import SLOTS, read_object, roster_folders
 
 
 @dataclass(frozen=True)
@@ -45,11 +44,7 @@ def latest_roster_overview(batches):
 
 def collectible_counts(batch, records, total):
     counts = dict.fromkeys(("R", "SR", "SSR", "not_equipped"), 0)
-    folders = defaultdict(list)
-    for path in batch.iterdir():
-        order, separator, name = path.name.partition("-")
-        if separator and order.isascii() and order.isdigit() and name in records and path.is_dir():
-            folders[name].append(path)
+    folders = roster_folders(batch, records)
     for matches in folders.values():
         if len(matches) != 1:
             continue

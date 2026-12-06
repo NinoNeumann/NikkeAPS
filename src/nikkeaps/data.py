@@ -72,6 +72,15 @@ def role_folders(batch, role):
     return tuple(folders)
 
 
+def roster_folders(batch, records):
+    folders = {}
+    for path in batch.iterdir():
+        order, separator, name = path.name.partition("-")
+        if separator and order.isascii() and order.isdigit() and name in records and path.is_dir():
+            folders.setdefault(name, []).append(path)
+    return folders
+
+
 def character_progress(batch, role):
     folders = role_folders(batch, role)
     if len(folders) == 1:

@@ -56,6 +56,8 @@ try {
     }
     & $python -c 'import sys; from pathlib import Path; from nikkeaps.extraction.roster_portraits import RosterPortraits, PACKED_LIBRARY; RosterPortraits(Path.cwd()).write_library(Path(sys.argv[1]) / PACKED_LIBRARY)' $bundle
     if ($LASTEXITCODE -ne 0) { throw 'Roster portrait library export failed.' }
+    & $python -c 'import sys; from pathlib import Path; from nikkeaps.media.gallery_portraits import pack_gallery_portraits; pack_gallery_portraits(Path.cwd(), Path(sys.argv[1]))' $bundle
+    if ($LASTEXITCODE -ne 0) { throw 'Gallery portrait library export failed.' }
     $zip = Join-Path $dist 'NikkeAPS-Windows-x64.zip'
     Compress-Archive -Path $bundle -DestinationPath $zip -Force
     Get-FileHash -LiteralPath $zip -Algorithm SHA256

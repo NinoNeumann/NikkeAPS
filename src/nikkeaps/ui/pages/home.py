@@ -69,6 +69,7 @@ class HomePage(QWidget):
         super().__init__()
         self.setObjectName("homePage")
         self.batch = None
+        self.overview = None
         page = page_layout(self, "我的 NIKKE 总览")
         self.batch_label = label(cls=CaptionLabel)
         page.addWidget(self.batch_label)
@@ -167,10 +168,11 @@ class HomePage(QWidget):
 
     def set_batches(self, batches, *, error=""):
         overview = latest_roster_overview(batches)
+        self.overview = overview
         self.batch = overview.batch if overview else batches[0] if batches else None
         self.home_folder.setEnabled(self.batch is not None)
         self.browse.setEnabled(self.batch is not None)
-        self.browse.setText("查看本批角色" if overview else "浏览我的 NIKKE")
+        self.browse.setText("查看已拥有角色" if overview else "浏览我的 NIKKE")
         if overview:
             stamp = batch_title(overview.batch).rsplit(" · ", 1)[0]
             self.batch_label.setText(f"最近一次全量采集 · {stamp.split('.', 1)[0]}")

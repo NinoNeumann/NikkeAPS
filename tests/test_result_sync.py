@@ -98,6 +98,16 @@ class ResultSyncTests(unittest.TestCase):
             "R": 0, "SR": 0, "SSR": 1, "not_equipped": 1, "unknown": 2,
         })
         self.assertEqual(self.results.current_batch, targeted)
+        home.browse.click()
+        gallery = self.window.gallery
+        self.assertIs(self.window.stackedWidget.currentWidget(), gallery)
+        self.assertEqual(gallery.batch, full)
+        self.assertEqual(gallery.grid.count(), 3)
+        gallery.collection_filter.setCurrentIndex(2)
+        self.assertEqual(gallery.grid.count(), 1)
+        gallery.grid.itemClicked.emit(gallery.grid.item(0))
+        self.assertIs(self.window.stackedWidget.currentWidget(), self.results)
+        self.assertEqual(self.results.card.role_title.text(), "角色甲")
         self.window.open_latest()
         self.assertEqual(self.results.current_batch, full)
 

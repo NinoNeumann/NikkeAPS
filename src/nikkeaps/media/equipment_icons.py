@@ -8,6 +8,7 @@ from zipfile import BadZipFile, ZipFile
 
 from ..data import EQUIPMENT_PANEL_BOX, equipment_panel_close
 from ..paths import preview_directories
+from .game_source import current_asset_library
 
 
 ARCHIVE_NAME = "装备图标_72张.zip"
@@ -46,7 +47,8 @@ def _read_archive(path, _mtime):
 def equipment_icons(root):
     batches = (path for base in preview_directories(root, "game_assets")
                for path in sorted(base.glob(f"*/07_装备图标/{ARCHIVE_NAME}"), reverse=True))
-    for path in (root / ARCHIVE_NAME, *batches):
+    paths = batches if current_asset_library(root) else (root / ARCHIVE_NAME, *batches)
+    for path in paths:
         try:
             groups = _read_archive(path, path.stat().st_mtime_ns)
         except OSError:

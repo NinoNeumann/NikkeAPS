@@ -3,7 +3,7 @@ from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QSettings, QSignalBlocker, QSize, QTimer, Qt
+from PySide6.QtCore import QEvent, QPoint, QSettings, QSignalBlocker, QSize, QTimer, Qt, Signal
 from PySide6.QtGui import QIcon, QImageReader, QPixmap
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
 from ..data import LABELS, SLOTS, character_progress, equipment_media
 from ..media.character_icons import character_collectible_icon, character_skill_icons
 from ..media.equipment_icons import equipment_icons, match_equipment_icon
+from ..media.gallery_portraits import GalleryArtwork
+from ..media.game_source import current_asset_library
 from ..media.spine_assets import (
     BATTLE, POSE_NAMES, STANDING, asset_libraries, asset_pose, default_asset,
     load_asset, runtime_files,
@@ -52,6 +54,8 @@ def replace_portrait_choices(combo, entries, selection):
 
 
 class CharacterCard(QFrame):
+    spine_requested = Signal(str, str)
+
     def __init__(self, root):
         super().__init__(objectName="characterCanvas")
         self.setAccessibleName("角色预览卡")
@@ -65,6 +69,8 @@ class CharacterCard(QFrame):
         self.portrait_role = ""
         self.standing_take = None
         self.static_portrait = QPixmap()
+        self.imported_spine_states = {}
+        self.imported_artwork = None
         self.card_grid = QGridLayout(self)
         self.card_grid.setContentsMargins(13, 13, 13, 13)
         self.card_grid.setSpacing(8)
@@ -576,8 +582,8 @@ class CharacterCard(QFrame):
             return None if linked == "-" else Path(linked)
         return default_asset(self.root, name, pose)
 
-    def standing_options(self, name, linked):
-        costumes = standing_costumes(self.root, name)
+    def standing_options(self, name, linked, pose=STANDING):
+        costumes = standing_costumes(self.root, name, battle=pose == BATTLE)
         if not costumes or linked in ("", "-"):
             return costumes, "00"
         manual = Path(linked).resolve()
@@ -587,12 +593,16 @@ class CharacterCard(QFrame):
                     return costumes, costume.code
         return costumes + (Costume("manual", "手动关联", (StandingTake(manual),)),), "manual"
 
-    def choose_standing_take(self, name, linked):
-        costumes, default_costume = self.standing_options(name, linked)
+    def costume_prefix(self, name, pose):
+        group = "装扮" if pose == STANDING else "战斗装扮"
+        return f"Spine/{group}/{self.portrait_key(name)}"
+
+    def choose_standing_take(self, name, linked, pose):
+        costumes, default_costume = self.standing_options(name, linked, pose)
         self.costume_controls.setVisible(bool(costumes))
         if not costumes:
             return None
-        prefix = f"Spine/装扮/{self.portrait_key(name)}"
+        prefix = self.costume_prefix(name, pose)
         code = self.portrait_settings.value(prefix, default_costume, type=str)
         if not any(costume.code == code for costume in costumes):
             code = default_costume
@@ -609,14 +619,14 @@ class CharacterCard(QFrame):
         return costume.takes[self.spine_version.currentIndex()]
 
     def change_standing_costume(self):
-        key = self.portrait_key(self.portrait_role)
-        self.portrait_settings.setValue(f"Spine/装扮/{key}", self.spine_costume.currentData())
+        prefix = self.costume_prefix(self.portrait_role, self.spine_pose.current_pose())
+        self.portrait_settings.setValue(prefix, self.spine_costume.currentData())
         self.refresh_portrait()
 
     def change_standing_version(self):
-        key = self.portrait_key(self.portrait_role)
+        prefix = self.costume_prefix(self.portrait_role, self.spine_pose.current_pose())
         costume = self.spine_costume.currentData()
-        self.portrait_settings.setValue(f"Spine/装扮/{key}/{costume}", self.spine_version.currentData())
+        self.portrait_settings.setValue(f"{prefix}/{costume}", self.spine_version.currentData())
         self.refresh_portrait()
 
     def spine_action_key(self, name, pose):
@@ -627,12 +637,9 @@ class CharacterCard(QFrame):
         key = self.portrait_key(name)
         pose = self.spine_pose.current_pose()
         linked = self.linked_spine(name, pose)
-        self.standing_take = None
-        if pose == STANDING:
-            self.standing_take = self.choose_standing_take(name, linked)
-        else:
-            self.costume_controls.hide()
-        folder = self.standing_take.folder if self.standing_take else self.spine_folder(name, pose)
+        self.standing_take = self.choose_standing_take(name, linked, pose)
+        folder = self.standing_take.folder if self.standing_take and linked != "-" else self.spine_folder(name, pose)
+        imported = current_asset_library(self.root)
         self.current_spine = None
         self.remove_spine_asset.setText("取消手动站立关联" if pose == STANDING else "取消当前姿态的关联")
         self.remove_spine_asset.setEnabled(bool(linked and linked != "-") if pose == STANDING else folder is not None)
@@ -644,6 +651,11 @@ class CharacterCard(QFrame):
                     self.current_spine = replace(self.current_spine, animations=self.standing_take.animations)
             except (OSError, ValueError, TypeError) as error:
                 self.set_portrait_note(str(error))
+        elif imported is not None and linked != "-":
+            if self.active:
+                self.spine_requested.emit(name, pose)
+            note = self.imported_spine_states.get((name, pose), f"打开详情时读取{POSE_NAMES[pose]}素材。")
+            self.set_portrait_note(note)
         else:
             self.set_portrait_note(f"还没有关联{POSE_NAMES[pose]} Spine。")
         asset = self.current_spine
@@ -671,6 +683,12 @@ class CharacterCard(QFrame):
         path = self.portrait_settings.value(key, "", type=str)
         self.clear_portrait_action.setEnabled(bool(path))
         picture = self.read_scaled_image(path, PORTRAIT_SIZE) if path and Path(path).suffix.lower() != ".gif" else QPixmap()
+        if picture.isNull() and imported is not None:
+            if self.imported_artwork is None or self.imported_artwork[0] != imported:
+                self.imported_artwork = imported, GalleryArtwork(self.root)
+            fallback = self.imported_artwork[1].for_role(name, {})
+            if fallback:
+                picture = self.read_scaled_image(str(fallback), PORTRAIT_SIZE)
         if picture.isNull():
             self.static_portrait = QPixmap()
             self.avatar.setText(name[:1])

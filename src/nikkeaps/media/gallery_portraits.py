@@ -9,6 +9,7 @@ from PIL import Image
 
 from ..data import read_object
 from ..paths import preview_directories
+from .game_source import current_asset_library
 
 
 ASSET_INDEX = "*/02_其他素材完整分类/角色静态图片索引.json"
@@ -50,7 +51,7 @@ def indexed_portrait(row, directory):
 
 def gallery_portraits(root):
     packed = root / PACKED_DIRECTORY / "index.json"
-    paths = [packed]
+    paths = [] if current_asset_library(root) else [packed]
     paths.extend(path for directory in preview_directories(root, "game_assets")
                  for path in sorted(directory.glob(ASSET_INDEX), reverse=True))
     for path in paths:

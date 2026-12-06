@@ -21,6 +21,12 @@ def application_root():
 
 def preview_directories(root, name):
     """Locate local asset folders in the app directory or its ancestors."""
+    if name == "game_assets":
+        from .media.game_source import current_asset_library
+
+        imported = current_asset_library(root)
+        if imported is not None:
+            return (imported,)
     ancestors = (root, *root.parents)
     candidates = (base / name for parent in ancestors for base in (parent, parent / "outputs"))
     return tuple(dict.fromkeys(path for path in candidates if path.is_dir()))

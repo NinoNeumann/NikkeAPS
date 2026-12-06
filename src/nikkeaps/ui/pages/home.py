@@ -64,6 +64,7 @@ class CollectibleBar(QWidget):
 class HomePage(QWidget):
     extract_requested = Signal()
     results_requested = Signal()
+    assets_requested = Signal()
 
     def __init__(self):
         super().__init__()
@@ -140,6 +141,7 @@ class HomePage(QWidget):
         self.browse = button("查看本批角色", self.results_requested.emit, primary=True, icon=FluentIcon.PEOPLE)
         actions.addWidget(self.browse)
         actions.addWidget(button("练度提取", self.extract_requested.emit, icon=FluentIcon.CAMERA))
+        actions.addWidget(button("素材导入", self.assets_requested.emit, icon=FluentIcon.FOLDER))
         self.home_folder = button("打开结果目录", lambda: open_path(self.batch), icon=FluentIcon.FOLDER)
         actions.addWidget(self.home_folder)
         actions.addStretch()

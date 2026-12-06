@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 from ..data import read_object
-from ..paths import OCR_RESOURCES, preview_directories
+from ..paths import OCR_RESOURCES, PACKAGE_ROOT, preview_directories
 
 
 PROFILE_FILE = "角色图鉴职业核验.json"
@@ -87,6 +87,7 @@ def gallery_profiles(root):
     paths = [root / PROFILE_FILE]
     paths.extend(path for base in preview_directories(root, "game_assets")
                  for path in sorted(base.glob(f"*/{PROFILE_FILE}"), reverse=True))
+    paths.append(PACKAGE_ROOT / "resources" / "game" / "verified-professions.json")
     profiles = {}
     for path in paths:
         try:

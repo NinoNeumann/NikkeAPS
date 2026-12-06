@@ -9,3 +9,5 @@ openpyxl>=3.1,<4
 lxml>=5,<7
 PySide6==6.12.1
 PySide6-Fluent-Widgets==1.11.3
+# This release loads the optional audio decoder lazily.
+UnityPy==1.23.0

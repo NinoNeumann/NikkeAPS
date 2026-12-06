@@ -11,6 +11,7 @@ from ..paths import preview_directories
 
 
 STANDING_LIBRARY = "11_角色待机与皮肤"
+BATTLE_LIBRARY = "12_角色战斗预览"
 NAME_INDEX = "10_角色与Spine名称对应"
 
 
@@ -28,9 +29,9 @@ class Costume:
     takes: tuple[StandingTake, ...]
 
 
-def standing_libraries(root):
+def standing_libraries(root, library=STANDING_LIBRARY):
     return tuple(path for base in preview_directories(root, "game_assets")
-                 for path in sorted(base.glob(f"*/{STANDING_LIBRARY}"), reverse=True) if path.is_dir())
+                 for path in sorted(base.glob(f"*/{library}"), reverse=True) if path.is_dir())
 
 
 def _entries(data):
@@ -115,8 +116,8 @@ def _read_catalog(library, _signatures):
     return by_role, titles, exact, normalized
 
 
-def standing_costumes(root, role):
-    for library in standing_libraries(root):
+def standing_costumes(root, role, *, battle=False):
+    for library in standing_libraries(root, BATTLE_LIBRARY if battle else STANDING_LIBRARY):
         files = (library / "资源映射.json",
                  library.parent / NAME_INDEX / "角色编号对应.json",
                  library.parent / "09_Spine预览" / "characters.json")

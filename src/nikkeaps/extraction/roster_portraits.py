@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 
 from ..paths import preview_directories
+from ..media.game_source import current_asset_library
 from .owned_roster import character_name
 
 
@@ -34,7 +35,7 @@ class RosterPortraits:
         directories = preview_directories(root, 'game_assets')
         self.references = []
         file = root / PACKED_LIBRARY
-        if file.is_file():
+        if current_asset_library(root) is None and file.is_file():
             try:
                 self.references = self.read_library(file)
             except (OSError, ValueError, KeyError):

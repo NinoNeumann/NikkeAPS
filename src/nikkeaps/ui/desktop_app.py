@@ -8,6 +8,11 @@ def main():
         from ..extraction.desktop_worker import run
 
         return run(Path(sys.argv[2]))
+    if len(sys.argv) == 3 and sys.argv[1] == "--game-assets-job":
+        from ..media.game_asset_worker import run
+        from ..paths import application_root
+
+        return run(application_root(), Path(sys.argv[2]))
 
     from PySide6.QtWidgets import QApplication
 

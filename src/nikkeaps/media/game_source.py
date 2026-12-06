@@ -6,6 +6,7 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import sqlite3
+import unicodedata
 from uuid import uuid4
 
 from ..data import read_object
@@ -154,6 +155,38 @@ def character_names(runtime):
     if not result:
         raise ValueError("客户端文本表没有可核验的角色编号。")
     return result
+
+
+def role_name_key(name):
+    return "".join(char for char in unicodedata.normalize("NFKC", name).casefold() if char.isalnum())
+
+
+def resolve_character_id(rows, role):
+    """Resolve an exact or uniquely normalized name against the full character index."""
+    exact = role.strip().casefold()
+    key = role_name_key(role)
+    if not key:
+        return None
+    titles, aliases, normalized = set(), set(), set()
+    for row in rows:
+        role_id = row.get("characterId")
+        if not isinstance(role_id, str) or not re.fullmatch(r"c\d+", role_id):
+            continue
+        if exact == role_id:
+            return role_id
+        title = row.get("gameName")
+        names = row.get("searchAliases")
+        names = [name for name in names if isinstance(name, str)] if isinstance(names, list) else []
+        if exact in {name.strip().casefold() for name in names}:
+            aliases.add(role_id)
+        if isinstance(title, str):
+            if exact == title.strip().casefold():
+                titles.add(role_id)
+            names.append(title)
+        if key in {role_name_key(name) for name in names}:
+            normalized.add(role_id)
+    matches = titles or aliases or normalized
+    return next(iter(matches)) if len(matches) == 1 else None
 
 
 def bundle_signature(root, bundles, decoder):

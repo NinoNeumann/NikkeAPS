@@ -3,23 +3,19 @@ from dataclasses import dataclass
 import json
 from pathlib import Path, PureWindowsPath
 import re
-import unicodedata
 
 from PIL import Image
 
 from ..data import read_object
 from ..paths import preview_directories
 from .game_source import current_asset_library
+from .game_source import role_name_key as portrait_name_key
 
 
 ASSET_INDEX = "*/02_其他素材完整分类/角色静态图片索引.json"
 PACKED_DIRECTORY = "gallery-portraits"
 FAMILIES = ("icons-char-mi(hd)", "icons-char-si(hd)")
 KNOWN_ALIASES = {"伊莱格boomandshock": "伊莱格boom与惊吓", "小美人鱼": "赛莲"}
-
-
-def portrait_name_key(name):
-    return "".join(c for c in unicodedata.normalize("NFKC", name).casefold() if c.isalnum())
 
 
 @dataclass(frozen=True)

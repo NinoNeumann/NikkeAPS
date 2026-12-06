@@ -8,6 +8,7 @@ from pathlib import Path, PureWindowsPath
 import re
 
 from ..paths import preview_directories
+from .game_source import resolve_character_id
 
 
 STANDING_LIBRARY = "11_角色待机与皮肤"
@@ -52,11 +53,6 @@ def _signature(path):
         return None
 
 
-def _name_key(name):
-    # The collector strips punctuation and digits from an exported name.
-    return re.sub(r"[^\u4e00-\u9fffA-Za-z]", "", name).casefold()
-
-
 @lru_cache(maxsize=4)
 def _read_catalog(library, _signatures):
     previews = {}
@@ -90,10 +86,8 @@ def _read_catalog(library, _signatures):
         costumes_by_id[role_id].append((costume, ordered))
 
     by_role = {}
-    titles = {}
-    exact = defaultdict(set)
-    normalized = defaultdict(set)
-    for role in _rows(library.parent / NAME_INDEX / "角色编号对应.json"):
+    roles = _rows(library.parent / NAME_INDEX / "角色编号对应.json")
+    for role in roles:
         role_id = role.get("characterId")
         if role_id not in costumes_by_id:
             continue
@@ -103,17 +97,7 @@ def _read_catalog(library, _signatures):
             Costume(code, labels.get(code) or ("默认外观" if code == "00" else f"装扮 {code}"), takes)
             for code, takes in sorted(costumes_by_id[role_id])
         )
-        title = role.get("gameName")
-        if isinstance(title, str):
-            titles.setdefault(title.strip().casefold(), set()).add(role_id)
-        aliases = role.get("searchAliases")
-        for alias in (title, *(aliases if isinstance(aliases, list) else ())):
-            if isinstance(alias, str) and alias.strip():
-                exact[alias.strip().casefold()].add(role_id)
-                key = _name_key(alias)
-                if key:
-                    normalized[key].add(role_id)
-    return by_role, titles, exact, normalized
+    return by_role, roles
 
 
 def standing_costumes(root, role, *, battle=False):
@@ -121,11 +105,8 @@ def standing_costumes(root, role, *, battle=False):
         files = (library / "资源映射.json",
                  library.parent / NAME_INDEX / "角色编号对应.json",
                  library.parent / "09_Spine预览" / "characters.json")
-        by_role, titles, exact, normalized = _read_catalog(library, tuple(map(_signature, files)))
-        name = role.strip().casefold()
-        ids = titles.get(name) or exact.get(name) or normalized.get(_name_key(role), ())
-        if name in by_role:
-            return by_role[name]
-        if len(ids) == 1:
-            return by_role[next(iter(ids))]
+        by_role, roles = _read_catalog(library, tuple(map(_signature, files)))
+        role_id = resolve_character_id(roles, role)
+        if role_id in by_role:
+            return by_role[role_id]
     return ()

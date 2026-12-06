@@ -16,7 +16,7 @@ from .character_icons import ICON_LIBRARY, SKILL_INDEX
 from .equipment_icons import ARCHIVE_NAME, ICON_NAME, TIERS
 from .game_source import (
     ANIMATIONS, ICONS, PORTRAITS, Bundle, bundle_signature, cache_bundles, catalog_keys,
-    character_names, current_asset_library, game_asset_settings, object_stem, resource_cache,
+    character_names, current_asset_library, game_asset_settings, object_stem, resolve_character_id, resource_cache,
     runtime_directory, skill_references, write_json,
 )
 from .spine_assets import load_asset
@@ -403,17 +403,13 @@ def import_role_spine(app, role, pose, progress=print):
         raise ValueError("请先在「素材导入」选择并读取游戏目录。")
     runtime = runtime_directory(Path(settings["game"]))
     decoder = Path(settings["decoder"]) if settings.get("decoder") else None
-    destination = library / "current" / ANIMATION_DIRS[pose]
-    destination.mkdir(parents=True, exist_ok=True)
     records = library / "current" / NAME_INDEX / "角色编号对应.json"
     names = json.loads(records.read_text(encoding="utf-8"))
-    key = role.strip().casefold()
-    exact = [item for item in names if item["gameName"].casefold() == key]
-    if not exact:
-        exact = [item for item in names if key in {alias.casefold() for alias in item["searchAliases"]}]
-    if len(exact) != 1:
+    role_id = resolve_character_id(names, role)
+    if role_id is None:
         return {"已导入": 0, "状态": "角色编号未核验"}
-    role_id = exact[0]["characterId"]
+    destination = library / "current" / ANIMATION_DIRS[pose]
+    destination.mkdir(parents=True, exist_ok=True)
     manifest = destination / "资源映射.json"
     existing = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else []
     bundles = [asset for asset in stored_bundles(library.parent / "bundles.json", runtime)

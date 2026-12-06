@@ -65,6 +65,49 @@ class ResultSyncTests(unittest.TestCase):
         self.assertEqual(self.results.current_batch, self.previous)
         self.assertEqual(self.results.search.text(), "历史角色")
 
+    def test_home_keeps_full_roster_summary_when_a_targeted_run_finishes(self):
+        unnamed = "顺位 003（身份待核对）"
+        full = self.save_batch("20260101-123000", {"角色甲": {}, "角色乙": {}, unnamed: {}})
+        (full / "完成情况.json").write_text(json.dumps({
+            "模式": "按游戏列表全部导入", "账号名单已确认到底": True, "名单总数": 4,
+            "本轮目标数": 4, "身份待核对角色数": 1, "待核对": [
+                {"role": "顺位 3", "error": "角色详情名称未确认"},
+                {"role": "角色甲", "error": "头部：装备等级采用 Top 1：01，待核实；arms：装备等级未识别"},
+                {"role": "角色甲", "error": "head：装备等级未识别"},
+                {"role": "角色乙", "error": "收藏品：有字段尚未确认"},
+            ],
+        }, ensure_ascii=False), encoding="utf-8")
+        for folder, item in (("001-角色甲", {"rarity": "SSR"}), ("002-角色乙", {"state": "not_equipped"})):
+            path = full / folder
+            path.mkdir()
+            (path / "角色养成.json").write_text(json.dumps({"collectible": item}), encoding="utf-8")
+        retry = self.save_batch("20260101-124000", {"角色甲": {}})
+        (retry / "完成情况.json").write_text(json.dumps({
+            "模式": "按游戏列表全部导入", "账号名单已确认到底": True, "名单总数": 4, "本轮目标数": 1,
+        }, ensure_ascii=False), encoding="utf-8")
+        targeted = self.save_batch("20260101-125000", {"角色乙": {}})
+        self.finish_worker(targeted, ["角色乙"])
+
+        home = self.window.home
+        self.assertEqual(home.batch, full)
+        self.assertEqual(home.role_count.text(), "4 位")
+        self.assertEqual(home.capture_count.text(), "3 / 4")
+        self.assertEqual(home.identity_review.text(), "1 位")
+        self.assertEqual(home.level_review.text(), "2 项")
+        self.assertEqual(home.collectible_bar.counts, {
+            "R": 0, "SR": 0, "SSR": 1, "not_equipped": 1, "unknown": 2,
+        })
+        self.assertEqual(self.results.current_batch, targeted)
+        self.window.open_latest()
+        self.assertEqual(self.results.current_batch, full)
+
+    def test_home_explains_missing_full_roster_data(self):
+        home = self.window.home
+        self.assertIn("暂无全量采集结果", home.batch_label.text())
+        self.assertEqual(home.role_count.text(), "—")
+        self.assertEqual(home.collectible_bar.counts, {})
+        self.assertEqual(home.batch, self.previous)
+
     def test_portrait_pose_switch_emits_only_for_a_new_user_selection(self):
         switch = self.card.spine_pose
         changes = QSignalSpy(switch.poseChanged)

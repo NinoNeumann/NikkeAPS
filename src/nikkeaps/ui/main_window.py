@@ -75,9 +75,9 @@ class MainWindow(FluentWindow):
         except OSError as error:
             notice = f"无法读取结果目录：{error}"
             self.results.result_summary.setText(notice)
-            self.home.set_latest(None, error=notice)
+            self.home.set_batches([], error=notice)
             return
-        self.home.set_latest(batches[0] if batches else None)
+        self.home.set_batches(batches)
         self.results.set_batches(batches, completed_batch)
 
     def closeEvent(self, event):

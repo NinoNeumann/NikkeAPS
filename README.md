@@ -1,13 +1,10 @@
-<h1 align="center">
-  <img src="docs/branding/nikkeaps.svg" width="44" height="46" align="texttop" alt="">
-  &nbsp;NikkeAPS
-</h1>
+<h1 align="center">NikkeAPS</h1>
 
 <p align="center">《胜利女神：新的希望》Windows PC 国服的练度采集与角色图鉴。</p>
 
 NikkeAPS 通过桌面截图和本地 OCR 采集技能等级、收藏品、装备等级与词条。支持按游戏名单批量导入全部已拥有角色，并导出 Excel。PySide6 和 QFluentWidgets 界面跟随 Windows 浅色或深色设置。
 
-[快速开始](#快速开始) · [界面预览](#界面预览) · [使用指南](docs/使用指南.md) · [参与开发](CONTRIBUTING.md)
+[快速开始](#快速开始) · [使用指南](docs/使用指南.md) · [参与开发](CONTRIBUTING.md)
 
 ## 功能
 
@@ -17,26 +14,6 @@ NikkeAPS 通过桌面截图和本地 OCR 采集技能等级、收藏品、装备
 - **我的 NIKKE**浏览历史批次，查看角色立绘、技能等级、收藏品与珍藏品、装备等级及词条。有本地 Spine 素材和播放器时，可切换站立、战斗、装扮及可用版本。
 - **素材导入**从国服 WeGame 安装目录读取本机缓存，建立头像、装备、技能和收藏品图标库，打开角色详情时按需整理 Spine。
 - **Excel 导出**输出单独的工作簿。模板以外的角色进入「模板外角色」工作表，原始截图与核对记录保留在本地批次目录。
-
-## 界面预览
-
-以下截图来自桌面应用，角色练度与采集统计均使用示例数据。
-
-### 我的 NIKKE 总览
-
-![首页显示采集进度、身份与装备等级待核实情况和收藏品分布](docs/screenshots/overview.png)
-
-### 已拥有角色
-
-![已拥有角色图鉴显示头像、角色属性和筛选控件](docs/screenshots/owned-gallery.png)
-
-### 我的 NIKKE
-
-![角色练度详情显示 Spine 立绘、技能与收藏品等级、装备等级和词条](docs/screenshots/character-details.png)
-
-### 练度提取
-
-![练度提取页面显示 Excel 模板、输出目录、采集范围、启动预检和运行状态](docs/screenshots/extraction.png)
 
 ## 快速开始
 
